@@ -7,7 +7,7 @@ import morgan from "morgan";
 import { checkDatabaseConnection } from "./src/config/db.ts";
 import { openApiSpec } from "./src/docs/openapi.ts";
 import { errorHandler, notFoundHandler } from "./src/middleware/errorHandler.ts";
-import accountRoutes from "./src/routes/account.routes.ts";
+import v1Routes from "./src/routes/v1/index.ts";
 
 export const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -58,7 +58,7 @@ app.use(
   }),
 );
 
-app.use("/api/accounts", accountRoutes);
+app.use("/api/v1", v1Routes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

@@ -28,11 +28,16 @@ Assuming your Render URL is `https://<your-service>.onrender.com`:
 - **Scalar API Docs UI:** `https://<your-service>.onrender.com/docs`
 - **OpenAPI JSON Spec:** `https://<your-service>.onrender.com/openapi.json`
 - **Health Check:** `https://<your-service>.onrender.com/health`
-- **Accounts CRUD API:** `https://<your-service>.onrender.com/api/accounts`
+- **Accounts CRUD API (v1):**
+  - `POST https://<your-service>.onrender.com/api/v1/create-account`
+  - `GET https://<your-service>.onrender.com/api/v1/accounts`
+  - `GET https://<your-service>.onrender.com/api/v1/accounts/:id`
+  - `PATCH https://<your-service>.onrender.com/api/v1/update-account/:id`
+  - `DELETE https://<your-service>.onrender.com/api/v1/delete-account/:id`
 
 ## Applying Schema Changes
 
-Whenever you update `src/db/schema.ts`, push the schema to Neon DB before or after deploying:
+Whenever you update `src/db/schemas/*.ts`, push the schema to Neon DB before or after deploying:
 
 ```bash
 bun run db:push

@@ -6,7 +6,7 @@ import {
   type Department,
   type EmploymentType,
   type NewAccount,
-} from "../db/schema.ts";
+} from "../db/schemas/account.schema.ts";
 
 export {
   DEPARTMENTS,

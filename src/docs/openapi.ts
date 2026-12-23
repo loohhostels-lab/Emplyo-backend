@@ -1,4 +1,4 @@
-import { DEPARTMENTS, EMPLOYMENT_TYPES } from "../db/schema.ts";
+import { DEPARTMENTS, EMPLOYMENT_TYPES } from "../db/schemas/account.schema.ts";
 
 const accountProperties = {
   id: {
@@ -164,7 +164,7 @@ export const openApiSpec = {
         },
       },
     },
-    "/api/accounts": {
+    "/api/v1/create-account": {
       post: {
         tags: ["Accounts"],
         summary: "Create account",
@@ -213,6 +213,8 @@ export const openApiSpec = {
           },
         },
       },
+    },
+    "/api/v1/accounts": {
       get: {
         tags: ["Accounts"],
         summary: "List accounts",
@@ -268,7 +270,7 @@ export const openApiSpec = {
         },
       },
     },
-    "/api/accounts/{id}": {
+    "/api/v1/accounts/{id}": {
       parameters: [
         {
           name: "id",
@@ -306,6 +308,17 @@ export const openApiSpec = {
           },
         },
       },
+    },
+    "/api/v1/update-account/{id}": {
+      parameters: [
+        {
+          name: "id",
+          in: "path",
+          required: true,
+          schema: { type: "string" },
+          example: "550e8400-e29b-41d4-a716-446655440000",
+        },
+      ],
       put: {
         tags: ["Accounts"],
         summary: "Update account (PUT)",
@@ -418,6 +431,17 @@ export const openApiSpec = {
           },
         },
       },
+    },
+    "/api/v1/delete-account/{id}": {
+      parameters: [
+        {
+          name: "id",
+          in: "path",
+          required: true,
+          schema: { type: "string" },
+          example: "550e8400-e29b-41d4-a716-446655440000",
+        },
+      ],
       delete: {
         tags: ["Accounts"],
         summary: "Delete account",

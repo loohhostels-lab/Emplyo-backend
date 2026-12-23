@@ -42,14 +42,14 @@ bun run db:push
 | `bun run db:migrate` | Apply generated Drizzle migrations |
 | `bun run db:studio` | Open Drizzle Studio to inspect database tables |
 
-## Database (`src/config/db.ts` & `src/db/schema.ts`)
+## Database (`src/config/db.ts` & `src/db/schemas/`)
 
 Uses `@neondatabase/serverless` (`neon(process.env.DATABASE_URL)`) with Drizzle ORM (`drizzle-orm/neon-http`):
 
-- `db` — Drizzle ORM database client bound to `src/db/schema.ts`.
+- `db` — Drizzle ORM database client bound to `src/db/schemas/index.ts`.
 - `sql` — Underlying Neon tagged-template SQL client.
 - `checkDatabaseConnection()` — Executes `SELECT 1` to verify database connectivity.
-- `accounts` (`src/db/schema.ts`) — Drizzle `pgTable` definition for the `accounts` table (`id` is `TEXT` UUID primary key).
+- `accounts` (`src/db/schemas/account.schema.ts`) — Drizzle `pgTable` definition for the `accounts` table (`id` is `TEXT` UUID primary key).
 
 ## API Endpoints
 
@@ -59,11 +59,11 @@ Uses `@neondatabase/serverless` (`neon(process.env.DATABASE_URL)`) with Drizzle 
 | `GET` | `/health` | Server & Neon PostgreSQL health check |
 | `GET` | `/docs` | Interactive Scalar API Reference UI |
 | `GET` | `/openapi.json` | OpenAPI 3.1 JSON specification |
-| `POST` | `/api/accounts` | Create a new account |
-| `GET` | `/api/accounts` | List all accounts (with optional filters) |
-| `GET` | `/api/accounts/:id` | Get a single account by ID |
-| `PUT` / `PATCH` | `/api/accounts/:id` | Update an account |
-| `DELETE` | `/api/accounts/:id` | Delete an account |
+| `POST` | `/api/v1/create-account` | Create a new account |
+| `GET` | `/api/v1/accounts` | List all accounts (with optional filters) |
+| `GET` | `/api/v1/accounts/:id` | Get a single account by ID |
+| `PUT` / `PATCH` | `/api/v1/update-account/:id` | Update an account |
+| `DELETE` | `/api/v1/delete-account/:id` | Delete an account |
 
 Full request/response schemas and validation rules are documented in [docs/accounts-api.md](./docs/accounts-api.md).
 
@@ -92,7 +92,9 @@ Ready to deploy via Docker + `render.yaml` Blueprint. See [docs/deployment-rende
     ├── controllers/
     │   └── account.controller.ts       # HTTP request/response handlers for accounts
     ├── db/
-    │   └── schema.ts                   # Drizzle ORM PostgreSQL table schemas & inferred types
+    │   └── schemas/
+    │       ├── account.schema.ts       # Drizzle PostgreSQL schema for `accounts` table
+    │       └── index.ts                # Barrel export of all database schemas
     ├── docs/
     │   └── openapi.ts                  # OpenAPI 3.1 spec served at /openapi.json for Scalar UI
     ├── middleware/
@@ -100,7 +102,9 @@ Ready to deploy via Docker + `render.yaml` Blueprint. See [docs/deployment-rende
     ├── models/
     │   └── account.model.ts            # Re-exported schema types & request/filter interfaces
     ├── routes/
-    │   └── account.routes.ts           # Express router for /api/accounts
+    │   └── v1/
+    │       ├── account.routes.ts       # v1 account CRUD route definitions
+    │       └── index.ts                # v1 API router mounted at /api/v1
     ├── services/
     │   └── account.service.ts          # Drizzle ORM CRUD queries for accounts
     └── utils/

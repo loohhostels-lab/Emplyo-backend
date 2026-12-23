@@ -1,6 +1,6 @@
-# Accounts CRUD API
+# Accounts CRUD API (v1)
 
-Base URL: `/api/accounts`
+Base URL: `/api/v1`
 
 All endpoints accept and return `application/json`.
 
@@ -44,7 +44,7 @@ All endpoints accept and return `application/json`.
 
 ## Endpoints
 
-### 1. Create Account — `POST /api/accounts`
+### 1. Create Account — `POST /api/v1/create-account`
 
 Request body:
 
@@ -97,14 +97,14 @@ Response (`201 Created`):
 }
 ```
 
-### 2. List Accounts — `GET /api/accounts`
+### 2. List Accounts — `GET /api/v1/accounts`
 
 Optional query parameters:
 - `department` — Filter by department
 - `employmentType` — Filter by employment type
 - `search` — Case-insensitive match against `name`, `email`, `employeeId`, or `designation`
 
-Example: `GET /api/accounts?department=Operations&employmentType=Full-Time`
+Example: `GET /api/v1/accounts?department=Operations&employmentType=Full-Time`
 
 Response (`200 OK`):
 
@@ -116,7 +116,7 @@ Response (`200 OK`):
 }
 ```
 
-### 3. Get Account by ID — `GET /api/accounts/:id`
+### 3. Get Account by ID — `GET /api/v1/accounts/:id`
 
 Response (`200 OK`):
 
@@ -127,7 +127,7 @@ Response (`200 OK`):
 }
 ```
 
-### 4. Update Account — `PUT /api/accounts/:id` or `PATCH /api/accounts/:id`
+### 4. Update Account — `PUT /api/v1/update-account/:id` or `PATCH /api/v1/update-account/:id`
 
 Send any subset of account fields to update:
 
@@ -149,7 +149,7 @@ Response (`200 OK`):
 }
 ```
 
-### 5. Delete Account — `DELETE /api/accounts/:id`
+### 5. Delete Account — `DELETE /api/v1/delete-account/:id`
 
 Response (`200 OK`):
 

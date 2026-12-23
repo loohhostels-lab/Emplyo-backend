@@ -1,6 +1,6 @@
 import { and, desc, eq, ilike, or, type SQL } from "drizzle-orm";
 import { db } from "../config/db.ts";
-import { accounts } from "../db/schema.ts";
+import { accounts } from "../db/schemas/account.schema.ts";
 import type {
   Account,
   AccountListFilters,
