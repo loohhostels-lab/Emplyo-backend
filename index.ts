@@ -1,0 +1,81 @@
+import "dotenv/config";
+import { Scalar } from "@scalar/express-api-reference";
+import cors from "cors";
+import express, { type NextFunction, type Request, type Response } from "express";
+import helmet from "helmet";
+import morgan from "morgan";
+import { checkDatabaseConnection } from "./src/config/db.ts";
+import { openApiSpec } from "./src/docs/openapi.ts";
+import { errorHandler, notFoundHandler } from "./src/middleware/errorHandler.ts";
+import accountRoutes from "./src/routes/account.routes.ts";
+
+export const app = express();
+const PORT = Number(process.env.PORT) || 3000;
+
+app.use(helmet());
+app.use(cors());
+app.use(morgan("dev"));
+app.use(express.json());
+
+app.get("/", (_req: Request, res: Response) => {
+  res.json({ status: "ok", message: "Emplyo Backend is running" });
+});
+
+app.get("/health", async (_req: Request, res: Response) => {
+  try {
+    await checkDatabaseConnection();
+    res.status(200).json({
+      status: "ok",
+      database: "connected",
+      uptime: process.uptime(),
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error("Health check database error:", error);
+    res.status(503).json({
+      status: "error",
+      database: "disconnected",
+      uptime: process.uptime(),
+      timestamp: new Date().toISOString(),
+    });
+  }
+});
+
+app.get("/openapi.json", (_req: Request, res: Response) => {
+  res.json(openApiSpec);
+});
+
+app.use(
+  "/docs",
+  (_req: Request, res: Response, next: NextFunction) => {
+    // Scalar loads its standalone bundle from jsDelivr CDN and uses inline config/styles.
+    res.removeHeader("Content-Security-Policy");
+    next();
+  },
+  Scalar({
+    url: "/openapi.json",
+    pageTitle: "Emplyo Backend API Docs",
+  }),
+);
+
+app.use("/api/accounts", accountRoutes);
+
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+async function startServer(): Promise<void> {
+  try {
+    await checkDatabaseConnection();
+    console.log("Database connected");
+  } catch (error) {
+    console.error("Failed to connect to database:", error);
+  }
+
+  app.listen(PORT, () => {
+    console.log(`Server is running on http://localhost:${PORT}`);
+  });
+}
+
+if (import.meta.main) {
+  void startServer();
+}

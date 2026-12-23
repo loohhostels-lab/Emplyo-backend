@@ -1,0 +1,101 @@
+# emplyo-backend
+
+Backend service for Emplyo built with [Bun](https://bun.com), Express 5, [Drizzle ORM](https://orm.drizzle.team), and [Neon](https://neon.tech) Serverless PostgreSQL.
+
+## Setup
+
+Install dependencies:
+
+```bash
+bun install
+```
+
+Copy `.env.example` to `.env` and fill in your Neon connection string:
+
+```bash
+cp .env.example .env
+```
+
+Push the Drizzle schema to Neon DB:
+
+```bash
+bun run db:push
+```
+
+### Environment Variables
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `PORT` | `3000` | Port on which the HTTP server listens |
+| `DATABASE_URL` | *(required)* | Neon PostgreSQL connection string (`postgresql://...`) |
+
+## Scripts
+
+| Command | Description |
+| --- | --- |
+| `bun run dev` | Start the server in watch mode (`bun --watch index.ts`) |
+| `bun run start` | Start the server (`bun run index.ts`) |
+| `bun run typecheck` | Run TypeScript type checking (`bun check`) |
+| `bun fmt` | Format code with Bun |
+| `bun run db:generate` | Generate Drizzle SQL migrations into `./drizzle` |
+| `bun run db:push` | Push Drizzle schema directly to Neon PostgreSQL |
+| `bun run db:migrate` | Apply generated Drizzle migrations |
+| `bun run db:studio` | Open Drizzle Studio to inspect database tables |
+
+## Database (`src/config/db.ts` & `src/db/schema.ts`)
+
+Uses `@neondatabase/serverless` (`neon(process.env.DATABASE_URL)`) with Drizzle ORM (`drizzle-orm/neon-http`):
+
+- `db` — Drizzle ORM database client bound to `src/db/schema.ts`.
+- `sql` — Underlying Neon tagged-template SQL client.
+- `checkDatabaseConnection()` — Executes `SELECT 1` to verify database connectivity.
+- `accounts` (`src/db/schema.ts`) — Drizzle `pgTable` definition for the `accounts` table (`id` is `TEXT` UUID primary key).
+
+## API Endpoints
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/` | Root status check |
+| `GET` | `/health` | Server & Neon PostgreSQL health check |
+| `GET` | `/docs` | Interactive Scalar API Reference UI |
+| `GET` | `/openapi.json` | OpenAPI 3.1 JSON specification |
+| `POST` | `/api/accounts` | Create a new account |
+| `GET` | `/api/accounts` | List all accounts (with optional filters) |
+| `GET` | `/api/accounts/:id` | Get a single account by ID |
+| `PUT` / `PATCH` | `/api/accounts/:id` | Update an account |
+| `DELETE` | `/api/accounts/:id` | Delete an account |
+
+Full request/response schemas and validation rules are documented in [docs/accounts-api.md](./docs/accounts-api.md).
+
+## Project Structure
+
+```text
+.
+├── .env.example                        # Example environment variables template
+├── drizzle.config.ts                   # Drizzle Kit configuration
+├── index.ts                            # Express app setup, middleware, routes, and startup
+├── package.json                        # Project metadata, scripts, and dependencies
+├── tsconfig.json                       # TypeScript configuration
+├── docs/
+│   └── accounts-api.md                 # Accounts CRUD API documentation
+└── src/
+    ├── config/
+    │   └── db.ts                       # Neon + Drizzle ORM client (db, sql) and health check
+    ├── controllers/
+    │   └── account.controller.ts       # HTTP request/response handlers for accounts
+    ├── db/
+    │   └── schema.ts                   # Drizzle ORM PostgreSQL table schemas & inferred types
+    ├── docs/
+    │   └── openapi.ts                  # OpenAPI 3.1 spec served at /openapi.json for Scalar UI
+    ├── middleware/
+    │   └── errorHandler.ts             # 404 & global JSON error-handling middleware
+    ├── models/
+    │   └── account.model.ts            # Re-exported schema types & request/filter interfaces
+    ├── routes/
+    │   └── account.routes.ts           # Express router for /api/accounts
+    ├── services/
+    │   └── account.service.ts          # Drizzle ORM CRUD queries for accounts
+    └── utils/
+        ├── accountValidation.ts        # Payload, date, enum, and filter validation
+        └── appError.ts                 # Typed HTTP error class
+```
