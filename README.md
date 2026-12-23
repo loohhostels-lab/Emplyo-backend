@@ -67,17 +67,25 @@ Uses `@neondatabase/serverless` (`neon(process.env.DATABASE_URL)`) with Drizzle 
 
 Full request/response schemas and validation rules are documented in [docs/accounts-api.md](./docs/accounts-api.md).
 
+## Deployment (Render)
+
+Ready to deploy via Docker + `render.yaml` Blueprint. See [docs/deployment-render.md](./docs/deployment-render.md) for step-by-step instructions to take both the API and Scalar `/docs` live on Render.
+
 ## Project Structure
 
 ```text
 .
+├── .dockerignore                       # Files excluded from Docker build context
 ├── .env.example                        # Example environment variables template
+├── Dockerfile                          # Production Bun container image for Render
 ├── drizzle.config.ts                   # Drizzle Kit configuration
 ├── index.ts                            # Express app setup, middleware, routes, and startup
 ├── package.json                        # Project metadata, scripts, and dependencies
+├── render.yaml                         # Render Blueprint deployment configuration
 ├── tsconfig.json                       # TypeScript configuration
 ├── docs/
-│   └── accounts-api.md                 # Accounts CRUD API documentation
+│   ├── accounts-api.md                 # Accounts CRUD API documentation
+│   └── deployment-render.md            # Render deployment guide
 └── src/
     ├── config/
     │   └── db.ts                       # Neon + Drizzle ORM client (db, sql) and health check

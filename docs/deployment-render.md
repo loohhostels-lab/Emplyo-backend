@@ -1,0 +1,39 @@
+# Deploying to Render
+
+This guide deploys both the **Emplyo Backend API** and the **Scalar API Docs (`/docs`)** together as a single Render Web Service connected to Neon PostgreSQL.
+
+## Option A: Deploy via Render Blueprint (`render.yaml`) — Recommended
+
+1. Push the latest code to GitHub (`main` branch).
+2. Log in to [Render](https://dashboard.render.com) and click **New +** → **Blueprint**.
+3. Connect your GitHub account and select the **`loohhostels-lab/Emplyo-backend`** repository.
+4. Render automatically reads `render.yaml` (`runtime: docker`, `dockerfilePath: ./Dockerfile`, `healthCheckPath: /health`).
+5. When prompted for **`DATABASE_URL`**, paste your Neon PostgreSQL connection string (`postgresql://...`) and click **Apply**.
+
+## Option B: Deploy Manually as a Web Service
+
+1. In Render Dashboard, click **New +** → **Web Service** and select **`loohhostels-lab/Emplyo-backend`**.
+2. Set **Language / Runtime** to **Docker** (Render uses `./Dockerfile`).
+3. Set **Health Check Path** to `/health`.
+4. Under **Environment Variables**, add:
+   - `DATABASE_URL`: your Neon PostgreSQL connection string
+5. Click **Create Web Service**.
+
+*(Render automatically injects `PORT`, and the server binds to `0.0.0.0:$PORT`.)*
+
+## Live URLs After Deployment
+
+Assuming your Render URL is `https://<your-service>.onrender.com`:
+
+- **Scalar API Docs UI:** `https://<your-service>.onrender.com/docs`
+- **OpenAPI JSON Spec:** `https://<your-service>.onrender.com/openapi.json`
+- **Health Check:** `https://<your-service>.onrender.com/health`
+- **Accounts CRUD API:** `https://<your-service>.onrender.com/api/accounts`
+
+## Applying Schema Changes
+
+Whenever you update `src/db/schema.ts`, push the schema to Neon DB before or after deploying:
+
+```bash
+bun run db:push
+```
