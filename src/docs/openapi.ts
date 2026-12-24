@@ -200,6 +200,58 @@ export const openApiSpec = {
         },
       },
     },
+    "/api/v1/auth/check-number": {
+      post: {
+        tags: ["Auth"],
+        summary: "Check if phone number is already registered",
+        description:
+          "Returns `{ number, registered: true | false }` so the client knows whether to proceed with login or account registration.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["number"],
+                properties: {
+                  number: { type: "string", example: "+91-9876543210" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Registration status checked",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    status: { type: "string", example: "ok" },
+                    data: {
+                      type: "object",
+                      properties: {
+                        number: { type: "string", example: "+91-9876543210" },
+                        registered: { type: "boolean", example: true },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "400": {
+            description: "Validation failed",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ErrorResponse" },
+              },
+            },
+          },
+        },
+      },
+    },
     "/api/v1/auth/login": {
       post: {
         tags: ["Auth"],

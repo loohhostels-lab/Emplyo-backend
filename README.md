@@ -63,6 +63,7 @@ Uses `@neondatabase/serverless` (`neon(process.env.DATABASE_URL)`) with Drizzle 
 | `GET` | `/health` | Server & Neon PostgreSQL health check |
 | `GET` | `/docs` | Interactive Scalar API Reference UI |
 | `GET` | `/openapi.json` | OpenAPI 3.1 JSON specification |
+| `POST` | `/api/v1/auth/check-number` | Check if a phone `number` is already registered |
 | `POST` | `/api/v1/auth/login` | Login by `number` (or auto-create with full details); invalidates prior device |
 | `POST` | `/api/v1/auth/refresh` | Rotate access & refresh tokens |
 | `GET` | `/api/v1/auth/me` | Get authenticated user profile *(Bearer)* |

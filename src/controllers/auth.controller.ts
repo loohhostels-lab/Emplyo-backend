@@ -1,10 +1,25 @@
 import type { Request, Response } from "express";
 import {
+  checkNumberRegistered,
   loginWithNumberOrCreate,
   logoutAccountSession,
   refreshSessionTokens,
 } from "../services/auth.service.ts";
 import { AppError } from "../utils/appError.ts";
+
+/**
+ * Checks whether a phone number is already registered (`POST /api/v1/auth/check-number`).
+ */
+export async function checkNumberHandler(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const result = await checkNumberRegistered(req.body);
+  res.status(200).json({
+    status: "ok",
+    data: result,
+  });
+}
 
 /**
  * Logs in via phone `number`, or creates an account if full details are provided (`POST /api/v1/auth/login`).

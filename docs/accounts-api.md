@@ -57,7 +57,31 @@ All endpoints accept and return `application/json`.
 
 ## Auth Endpoints
 
-### 1. Login by Phone Number — `POST /api/v1/auth/login`
+### 1. Check Number Registered — `POST /api/v1/auth/check-number`
+
+Checks whether a phone `number` already has an account (`registered: true | false`).
+
+Request body:
+
+```json
+{
+  "number": "+91-9876543210"
+}
+```
+
+Response (`200 OK`):
+
+```json
+{
+  "status": "ok",
+  "data": {
+    "number": "+91-9876543210",
+    "registered": true
+  }
+}
+```
+
+### 2. Login by Phone Number — `POST /api/v1/auth/login`
 
 - Send `{ "number": "+91-9876543210" }` to log in an existing account (automatically invalidates any previous device's active session).
 - If the `number` is not registered yet **and** full registration fields are provided in the body, creates the account and returns `201 Created` with tokens. If only `number` is sent for an unregistered number, returns `404 Not Found`.
@@ -105,7 +129,7 @@ Response (`200 OK`):
 }
 ```
 
-### 2. Refresh Tokens — `POST /api/v1/auth/refresh`
+### 3. Refresh Tokens — `POST /api/v1/auth/refresh`
 
 Request body:
 
@@ -117,13 +141,13 @@ Request body:
 
 Response (`200 OK`): Returns updated `account`, new `accessToken`, and rotated `refreshToken`.
 
-### 3. Current User Profile — `GET /api/v1/auth/me` *(Protected)*
+### 4. Current User Profile — `GET /api/v1/auth/me` *(Protected)*
 
 Requires `Authorization: Bearer <accessToken>`.
 
 Response (`200 OK`): Returns `{ "status": "ok", "data": { ...account } }`.
 
-### 4. Logout — `POST /api/v1/auth/logout` *(Protected)*
+### 5. Logout — `POST /api/v1/auth/logout` *(Protected)*
 
 Requires `Authorization: Bearer <accessToken>`. Clears `activeSessionId` and `refreshTokenHash` in Neon DB.
 

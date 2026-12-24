@@ -48,14 +48,10 @@ async function rotateAccountSession(row: AccountRow): Promise<AuthTokenResult> {
   };
 }
 
-/**
- * Logs in an account by phone `number`. If the account does not exist yet and full
- * registration fields are provided in the request body, creates the account and issues tokens.
- */
-export async function loginWithNumberOrCreate(rawBody: unknown): Promise<{
-  created: boolean;
-  result: AuthTokenResult;
-}> {
+function parseNumberBody(rawBody: unknown): {
+  body: Record<string, unknown>;
+  number: string;
+} {
   if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
     throw new AppError(400, "Request body must be a JSON object");
   }
@@ -69,6 +65,39 @@ export async function loginWithNumberOrCreate(rawBody: unknown): Promise<{
       number: "number is required",
     });
   }
+
+  return { body, number };
+}
+
+/**
+ * Checks whether a phone `number` is already registered in `accounts`.
+ */
+export async function checkNumberRegistered(rawBody: unknown): Promise<{
+  number: string;
+  registered: boolean;
+}> {
+  const { number } = parseNumberBody(rawBody);
+
+  const [existing] = await db
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(eq(accounts.number, number));
+
+  return {
+    number,
+    registered: Boolean(existing),
+  };
+}
+
+/**
+ * Logs in an account by phone `number`. If the account does not exist yet and full
+ * registration fields are provided in the request body, creates the account and issues tokens.
+ */
+export async function loginWithNumberOrCreate(rawBody: unknown): Promise<{
+  created: boolean;
+  result: AuthTokenResult;
+}> {
+  const { body, number } = parseNumberBody(rawBody);
 
   const [existing] = await db
     .select()
