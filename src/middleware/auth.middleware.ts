@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { NextFunction, Request, Response } from "express";
 import { db } from "../config/db.ts";
 import { accounts, type Account } from "../db/schemas/account.schema.ts";
-import { toPublicAccount } from "../services/account.service.ts";
+import { userSessions } from "../db/schemas/session.schema.ts";
 import { AppError } from "../utils/appError.ts";
 import { verifyAccessToken } from "../utils/jwt.ts";
 
@@ -21,7 +21,7 @@ declare global {
 }
 
 /**
- * Verifies the Bearer access token and enforces single-device active session matching.
+ * Verifies the Bearer access token and validates the active session in `user_sessions`.
  */
 export async function requireAuth(
   req: Request,
@@ -40,30 +40,45 @@ export async function requireAuth(
 
   const payload = await verifyAccessToken(token);
 
-  const [row] = await db
+  const [session] = await db
+    .select()
+    .from(userSessions)
+    .where(
+      and(
+        eq(userSessions.id, payload.sessionId),
+        eq(userSessions.accountId, payload.sub),
+      ),
+    );
+
+  if (!session) {
+    throw new AppError(401, "Session not found. Please login again");
+  }
+
+  if (!session.isActive) {
+    const message =
+      session.revokedReason === "logged_in_on_another_device"
+        ? "Session expired: logged in on another device"
+        : "Session logged out. Please login again";
+    throw new AppError(401, message);
+  }
+
+  if (session.expiresAt <= new Date()) {
+    throw new AppError(401, "Session expired. Please login again");
+  }
+
+  const [account] = await db
     .select()
     .from(accounts)
     .where(eq(accounts.id, payload.sub));
 
-  if (!row) {
+  if (!account) {
     throw new AppError(401, "Account no longer exists");
   }
 
-  if (!row.activeSessionId) {
-    throw new AppError(401, "Session logged out. Please login again");
-  }
-
-  if (row.activeSessionId !== payload.sessionId) {
-    throw new AppError(
-      401,
-      "Session expired: logged in on another device",
-    );
-  }
-
   req.auth = {
-    accountId: row.id,
-    sessionId: row.activeSessionId,
-    account: toPublicAccount(row),
+    accountId: account.id,
+    sessionId: session.id,
+    account,
   };
 
   next();

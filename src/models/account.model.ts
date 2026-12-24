@@ -3,21 +3,27 @@ import {
   EMPLOYMENT_TYPES,
   accounts,
   type Account,
-  type AccountRow,
   type Department,
   type EmploymentType,
   type NewAccount,
 } from "../db/schemas/account.schema.ts";
+import {
+  userSessions,
+  type NewUserSession,
+  type UserSession,
+} from "../db/schemas/session.schema.ts";
 
 export {
   DEPARTMENTS,
   EMPLOYMENT_TYPES,
   accounts,
+  userSessions,
   type Account,
-  type AccountRow,
   type Department,
   type EmploymentType,
   type NewAccount,
+  type NewUserSession,
+  type UserSession,
 };
 
 export interface CreateAccountInput {

@@ -53,7 +53,8 @@ Uses `@neondatabase/serverless` (`neon(process.env.DATABASE_URL)`) with Drizzle 
 - `db` — Drizzle ORM database client bound to `src/db/schemas/index.ts`.
 - `sql` — Underlying Neon tagged-template SQL client.
 - `checkDatabaseConnection()` — Executes `SELECT 1` to verify database connectivity.
-- `accounts` (`src/db/schemas/account.schema.ts`) — Drizzle `pgTable` definition for the `accounts` table (`id` is `TEXT` UUID primary key).
+- `accounts` (`src/db/schemas/account.schema.ts`) — Drizzle `pgTable` definition for the `accounts` table (`id` is `TEXT` UUID primary key, `number` is normalized & unique).
+- `userSessions` (`src/db/schemas/session.schema.ts`) — Separate Drizzle `pgTable` (`user_sessions`) storing `refreshTokenHash`, `deviceInfo`, `ipAddress`, `isActive`, `expiresAt`, `revokedAt`, and `revokedReason` for single-device session enforcement.
 
 ## API Endpoints
 
@@ -104,6 +105,7 @@ Ready to deploy via Docker + `render.yaml` Blueprint. See [docs/deployment-rende
     ├── db/
     │   └── schemas/
     │       ├── account.schema.ts       # Drizzle PostgreSQL schema for `accounts` table
+    │       ├── session.schema.ts       # Drizzle PostgreSQL schema for `user_sessions` table
     │       └── index.ts                # Barrel export of all database schemas
     ├── docs/
     │   └── openapi.ts                  # OpenAPI 3.1 spec served at /openapi.json for Scalar UI
@@ -123,5 +125,6 @@ Ready to deploy via Docker + `render.yaml` Blueprint. See [docs/deployment-rende
     └── utils/
         ├── accountValidation.ts        # Payload, date, enum, and filter validation
         ├── appError.ts                 # Typed HTTP error class
-        └── jwt.ts                      # HS256 JWT signing/verification & SHA-256 token hashing
+        ├── jwt.ts                      # HS256 JWT signing/verification & SHA-256 token hashing
+        └── phone.ts                    # Phone number normalization across formats
 ```

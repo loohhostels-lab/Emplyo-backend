@@ -8,6 +8,7 @@ import {
   type UpdateAccountInput,
 } from "../models/account.model.ts";
 import { AppError } from "./appError.ts";
+import { normalizePhoneNumber } from "./phone.ts";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
@@ -86,9 +87,9 @@ function parseAccountFields(
   const requiredStrings: Array<
     keyof Pick<
       CreateAccountInput,
-      "name" | "number" | "gender" | "address" | "city" | "workLocation"
+      "name" | "gender" | "address" | "city" | "workLocation"
     >
-  > = ["name", "number", "gender", "address", "city", "workLocation"];
+  > = ["name", "gender", "address", "city", "workLocation"];
 
   for (const field of requiredStrings) {
     if (field in body || requireAll) {
@@ -98,6 +99,16 @@ function parseAccountFields(
       } else {
         data[field] = value;
       }
+    }
+  }
+
+  if ("number" in body || requireAll) {
+    const normalized = normalizePhoneNumber(body.number);
+    if (!normalized) {
+      errors.number =
+        "A valid phone number is required (e.g. 9876543210 or +91-9876543210)";
+    } else {
+      data.number = normalized;
     }
   }
 

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, ilike, or, type SQL } from "drizzle-orm";
 import { db } from "../config/db.ts";
-import { accounts, type AccountRow } from "../db/schemas/account.schema.ts";
+import { accounts } from "../db/schemas/account.schema.ts";
+import { userSessions } from "../db/schemas/session.schema.ts";
 import type {
   Account,
   AccountListFilters,
@@ -12,67 +13,53 @@ import type {
 import { AppError } from "../utils/appError.ts";
 import {
   ACCESS_TOKEN_EXPIRES_IN,
+  getRefreshExpiryDate,
   hashToken,
   signAccessToken,
   signRefreshToken,
 } from "../utils/jwt.ts";
 
-const publicAccountSelection = {
-  id: accounts.id,
-  name: accounts.name,
-  email: accounts.email,
-  number: accounts.number,
-  gender: accounts.gender,
-  dateOfBirth: accounts.dateOfBirth,
-  address: accounts.address,
-  city: accounts.city,
-  workLocation: accounts.workLocation,
-  emergencyContact: accounts.emergencyContact,
-  employeeId: accounts.employeeId,
-  department: accounts.department,
-  designation: accounts.designation,
-  joiningDate: accounts.joiningDate,
-  employmentType: accounts.employmentType,
-  profileImage: accounts.profileImage,
-  createdAt: accounts.createdAt,
-  updatedAt: accounts.updatedAt,
-};
-
-/**
- * Strips internal session/token columns before returning an account to API clients.
- */
-export function toPublicAccount(row: AccountRow): Account {
-  const { activeSessionId: _s, refreshTokenHash: _r, ...publicAccount } = row;
-  return publicAccount;
+export interface SessionClientMeta {
+  deviceInfo?: string | null;
+  ipAddress?: string | null;
 }
 
 /**
- * Inserts a new account and immediately issues a single-device Bearer session token pair.
+ * Inserts a new account and creates its initial single-device session in `user_sessions`.
  */
 export async function createAccountWithSession(
   input: CreateAccountInput,
+  meta: SessionClientMeta = {},
 ): Promise<AuthTokenResult> {
   const accountId = randomUUID();
   const sessionId = randomUUID();
-
-  const [accessToken, refreshToken] = await Promise.all([
-    signAccessToken({ accountId, sessionId, number: input.number }),
-    signRefreshToken({ accountId, sessionId, number: input.number }),
-  ]);
 
   const [created] = await db
     .insert(accounts)
     .values({
       id: accountId,
       ...input,
-      activeSessionId: sessionId,
-      refreshTokenHash: hashToken(refreshToken),
     })
-    .returning(publicAccountSelection);
+    .returning();
 
   if (!created) {
     throw new AppError(500, "Failed to create account");
   }
+
+  const [accessToken, refreshToken] = await Promise.all([
+    signAccessToken({ accountId, sessionId, number: created.number }),
+    signRefreshToken({ accountId, sessionId, number: created.number }),
+  ]);
+
+  await db.insert(userSessions).values({
+    id: sessionId,
+    accountId,
+    refreshTokenHash: hashToken(refreshToken),
+    deviceInfo: meta.deviceInfo ?? null,
+    ipAddress: meta.ipAddress ?? null,
+    isActive: true,
+    expiresAt: getRefreshExpiryDate(),
+  });
 
   return {
     account: created,
@@ -114,7 +101,7 @@ export async function getAllAccounts(
   }
 
   return db
-    .select(publicAccountSelection)
+    .select()
     .from(accounts)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(accounts.createdAt), desc(accounts.id));
@@ -125,7 +112,7 @@ export async function getAllAccounts(
  */
 export async function getAccountById(id: string): Promise<Account> {
   const [account] = await db
-    .select(publicAccountSelection)
+    .select()
     .from(accounts)
     .where(eq(accounts.id, id));
 
@@ -154,7 +141,7 @@ export async function updateAccount(
       updatedAt: new Date(),
     })
     .where(eq(accounts.id, id))
-    .returning(publicAccountSelection);
+    .returning();
 
   if (!updated) {
     throw new AppError(404, `Account with id ${id} not found`);

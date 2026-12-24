@@ -113,7 +113,7 @@ export const openApiSpec = {
     title: "Emplyo Backend API",
     version: "1.0.0",
     description:
-      "REST API for Emplyo built with Bun, Express 5, Drizzle ORM, Neon PostgreSQL, and Bearer JWT Single-Device Session Auth.",
+      "REST API for Emplyo built with Bun, Express 5, Drizzle ORM, Neon PostgreSQL, dedicated `user_sessions` tracking, and Bearer JWT Single-Device Session Auth.",
   },
   servers: [
     {
@@ -205,7 +205,7 @@ export const openApiSpec = {
         tags: ["Auth"],
         summary: "Check if phone number is already registered",
         description:
-          "Returns `{ number, registered: true | false }` so the client knows whether to proceed with login or account registration.",
+          "Accepts any common format (`9876543210`, `+91-9876543210`, `09876543210`, `919876543210`), normalizes to `+919876543210`, and returns `{ number, registered: true | false }`.",
         requestBody: {
           required: true,
           content: {
@@ -214,7 +214,7 @@ export const openApiSpec = {
                 type: "object",
                 required: ["number"],
                 properties: {
-                  number: { type: "string", example: "+91-9876543210" },
+                  number: { type: "string", example: "9876543210" },
                 },
               },
             },
@@ -257,7 +257,7 @@ export const openApiSpec = {
         tags: ["Auth"],
         summary: "Login by phone number (or register with full details)",
         description:
-          "Send `{ number }` to log in. Logging in on a new device invalidates the previous device's session automatically. If the number does not exist yet and full account registration fields are included, creates the account and returns tokens.",
+          "Send `{ number }` in any format (`9876543210`, `+91-9876543210`, `09876543210`, `919876543210`) to log in. Logging in on a new device revokes previous active rows in `user_sessions` automatically. If the number does not exist yet and full account registration fields are included, creates the account and returns tokens.",
         requestBody: {
           required: true,
           content: {
@@ -266,7 +266,11 @@ export const openApiSpec = {
                 type: "object",
                 required: ["number"],
                 properties: {
-                  number: { type: "string", example: "+91-9876543210" },
+                  number: { type: "string", example: "9876543210" },
+                  deviceInfo: {
+                    type: "string",
+                    example: "Android Pixel 8",
+                  },
                 },
               },
             },

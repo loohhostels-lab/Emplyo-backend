@@ -12,6 +12,7 @@ import {
   validateCreateAccount,
   validateUpdateAccount,
 } from "../utils/accountValidation.ts";
+import { extractSessionClientMeta } from "./auth.controller.ts";
 
 /**
  * Creates a new account and returns access & refresh tokens (`POST /api/v1/create-account`).
@@ -21,7 +22,10 @@ export async function createAccountHandler(
   res: Response,
 ): Promise<void> {
   const input = validateCreateAccount(req.body);
-  const result = await createAccountWithSession(input);
+  const result = await createAccountWithSession(
+    input,
+    extractSessionClientMeta(req),
+  );
   res.status(201).json({
     status: "ok",
     message: "Account created successfully",

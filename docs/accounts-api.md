@@ -13,7 +13,8 @@ All endpoints accept and return `application/json`.
   - `refreshToken` (JWT, default `30d`)
   - `tokenType` (`"Bearer"`)
   - `expiresIn`
-- **Single-Device Session Enforcement:** Each login/registration generates a new `activeSessionId` stored in Neon DB. When the same `number` logs in on a second device, `activeSessionId` is replaced — any API call or refresh from the first device immediately receives `401 Unauthorized` (`"Session expired: logged in on another device"`), triggering auto-logout.
+- **Single-Device Session Enforcement (`user_sessions` table):** Sessions and refresh token hashes are stored in a dedicated **`user_sessions`** table (`src/db/schemas/session.schema.ts`) with `accountId`, `refreshTokenHash`, `deviceInfo`, `ipAddress`, `isActive`, `expiresAt`, `revokedAt`, and `revokedReason`. When the same `number` logs in on a second device, all previous active session rows are revoked (`isActive = false`, `revokedReason = "logged_in_on_another_device"`) — any API call or refresh from the first device immediately receives `401 Unauthorized` (`"Session expired: logged in on another device"`).
+- **Phone Number Normalization:** All formats (`9876543210`, `+91-9876543210`, `+91 98765 43210`, `09876543210`, `919876543210`) automatically normalize to canonical `+919876543210`, so users can register with `+91-9876543210` and log in or check using `9876543210` (or vice versa).
 
 ---
 
@@ -24,7 +25,7 @@ All endpoints accept and return `application/json`.
 | `id` | `string` | Auto | Primary key (`TEXT`, auto-generated UUID) |
 | `name` | `string` | Yes | Full name |
 | `email` | `string` | Yes | Unique, valid email address (stored lowercased) |
-| `number` | `string` | Yes | Unique phone number (used for login) |
+| `number` | `string` | Yes | Unique phone number (normalized, e.g. `9876543210` / `+91-9876543210` → `+919876543210`) |
 | `gender` | `string` | Yes | Gender |
 | `dateOfBirth` | `string` | Yes | Calendar date in `YYYY-MM-DD` format |
 | `address` | `string` | Yes | Street / residential address |

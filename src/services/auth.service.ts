@@ -1,46 +1,67 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "../config/db.ts";
-import { accounts, type AccountRow } from "../db/schemas/account.schema.ts";
+import { accounts, type Account } from "../db/schemas/account.schema.ts";
+import { userSessions } from "../db/schemas/session.schema.ts";
 import type { AuthTokenResult } from "../models/account.model.ts";
 import { validateCreateAccount } from "../utils/accountValidation.ts";
 import { AppError } from "../utils/appError.ts";
 import {
   ACCESS_TOKEN_EXPIRES_IN,
+  getRefreshExpiryDate,
   hashToken,
   signAccessToken,
   signRefreshToken,
   verifyRefreshToken,
 } from "../utils/jwt.ts";
-import { createAccountWithSession, toPublicAccount } from "./account.service.ts";
+import { requireNormalizedPhoneNumber } from "../utils/phone.ts";
+import {
+  createAccountWithSession,
+  type SessionClientMeta,
+} from "./account.service.ts";
 
 /**
- * Rotates the single active session for an existing account, invalidating any prior device session.
+ * Revokes all active sessions for an account and creates a fresh single-device session row.
  */
-async function rotateAccountSession(row: AccountRow): Promise<AuthTokenResult> {
+async function createSingleDeviceSession(
+  account: Account,
+  meta: SessionClientMeta = {},
+): Promise<AuthTokenResult> {
+  const now = new Date();
   const sessionId = randomUUID();
 
+  await db
+    .update(userSessions)
+    .set({
+      isActive: false,
+      revokedAt: now,
+      revokedReason: "logged_in_on_another_device",
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(userSessions.accountId, account.id),
+        eq(userSessions.isActive, true),
+      ),
+    );
+
   const [accessToken, refreshToken] = await Promise.all([
-    signAccessToken({ accountId: row.id, sessionId, number: row.number }),
-    signRefreshToken({ accountId: row.id, sessionId, number: row.number }),
+    signAccessToken({ accountId: account.id, sessionId, number: account.number }),
+    signRefreshToken({ accountId: account.id, sessionId, number: account.number }),
   ]);
 
-  const [updated] = await db
-    .update(accounts)
-    .set({
-      activeSessionId: sessionId,
-      refreshTokenHash: hashToken(refreshToken),
-      updatedAt: new Date(),
-    })
-    .where(eq(accounts.id, row.id))
-    .returning();
-
-  if (!updated) {
-    throw new AppError(500, "Failed to update session");
-  }
+  await db.insert(userSessions).values({
+    id: sessionId,
+    accountId: account.id,
+    refreshTokenHash: hashToken(refreshToken),
+    deviceInfo: meta.deviceInfo ?? null,
+    ipAddress: meta.ipAddress ?? null,
+    isActive: true,
+    expiresAt: getRefreshExpiryDate(),
+  });
 
   return {
-    account: toPublicAccount(updated),
+    account,
     accessToken,
     refreshToken,
     tokenType: "Bearer",
@@ -48,35 +69,22 @@ async function rotateAccountSession(row: AccountRow): Promise<AuthTokenResult> {
   };
 }
 
-function parseNumberBody(rawBody: unknown): {
-  body: Record<string, unknown>;
-  number: string;
-} {
+function parseBodyObject(rawBody: unknown): Record<string, unknown> {
   if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
     throw new AppError(400, "Request body must be a JSON object");
   }
-
-  const body = rawBody as Record<string, unknown>;
-  const rawNumber = body.number;
-  const number = typeof rawNumber === "string" ? rawNumber.trim() : "";
-
-  if (!number) {
-    throw new AppError(400, "Validation failed", {
-      number: "number is required",
-    });
-  }
-
-  return { body, number };
+  return rawBody as Record<string, unknown>;
 }
 
 /**
- * Checks whether a phone `number` is already registered in `accounts`.
+ * Checks whether a normalized phone `number` is already registered in `accounts`.
  */
 export async function checkNumberRegistered(rawBody: unknown): Promise<{
   number: string;
   registered: boolean;
 }> {
-  const { number } = parseNumberBody(rawBody);
+  const body = parseBodyObject(rawBody);
+  const number = requireNormalizedPhoneNumber(body.number);
 
   const [existing] = await db
     .select({ id: accounts.id })
@@ -90,14 +98,18 @@ export async function checkNumberRegistered(rawBody: unknown): Promise<{
 }
 
 /**
- * Logs in an account by phone `number`. If the account does not exist yet and full
- * registration fields are provided in the request body, creates the account and issues tokens.
+ * Logs in an account by normalized phone `number`, revoking any previous device session.
+ * If the account does not exist yet and full registration fields are provided, creates it.
  */
-export async function loginWithNumberOrCreate(rawBody: unknown): Promise<{
+export async function loginWithNumberOrCreate(
+  rawBody: unknown,
+  meta: SessionClientMeta = {},
+): Promise<{
   created: boolean;
   result: AuthTokenResult;
 }> {
-  const { body, number } = parseNumberBody(rawBody);
+  const body = parseBodyObject(rawBody);
+  const number = requireNormalizedPhoneNumber(body.number);
 
   const [existing] = await db
     .select()
@@ -107,12 +119,12 @@ export async function loginWithNumberOrCreate(rawBody: unknown): Promise<{
   if (existing) {
     return {
       created: false,
-      result: await rotateAccountSession(existing),
+      result: await createSingleDeviceSession(existing, meta),
     };
   }
 
   const hasAdditionalDetails = Object.keys(body).some(
-    (key) => key !== "number" && body[key] !== undefined,
+    (key) => key !== "number" && key !== "deviceInfo" && body[key] !== undefined,
   );
 
   if (!hasAdditionalDetails) {
@@ -123,7 +135,7 @@ export async function loginWithNumberOrCreate(rawBody: unknown): Promise<{
   }
 
   const createInput = validateCreateAccount(body);
-  const createdResult = await createAccountWithSession(createInput);
+  const createdResult = await createAccountWithSession(createInput, meta);
   return {
     created: true,
     result: createdResult,
@@ -131,16 +143,14 @@ export async function loginWithNumberOrCreate(rawBody: unknown): Promise<{
 }
 
 /**
- * Issues a fresh Access + Refresh token pair if the refresh token matches the active device session.
+ * Issues a fresh Access + Refresh token pair when the refresh token matches an active session row.
  */
 export async function refreshSessionTokens(
   rawBody: unknown,
+  meta: SessionClientMeta = {},
 ): Promise<AuthTokenResult> {
-  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
-    throw new AppError(400, "Request body must be a JSON object");
-  }
-
-  const refreshToken = (rawBody as Record<string, unknown>).refreshToken;
+  const body = parseBodyObject(rawBody);
+  const refreshToken = body.refreshToken;
   if (typeof refreshToken !== "string" || refreshToken.trim().length === 0) {
     throw new AppError(400, "refreshToken is required");
   }
@@ -148,40 +158,99 @@ export async function refreshSessionTokens(
   const token = refreshToken.trim();
   const payload = await verifyRefreshToken(token);
 
-  const [row] = await db
+  const [session] = await db
+    .select()
+    .from(userSessions)
+    .where(
+      and(
+        eq(userSessions.id, payload.sessionId),
+        eq(userSessions.accountId, payload.sub),
+      ),
+    );
+
+  if (!session) {
+    throw new AppError(401, "Session not found. Please login again");
+  }
+
+  if (!session.isActive) {
+    const message =
+      session.revokedReason === "logged_in_on_another_device"
+        ? "Session expired: logged in on another device"
+        : "Session logged out. Please login again";
+    throw new AppError(401, message);
+  }
+
+  if (session.expiresAt <= new Date()) {
+    await db
+      .update(userSessions)
+      .set({
+        isActive: false,
+        revokedAt: new Date(),
+        revokedReason: "refresh_token_expired",
+        updatedAt: new Date(),
+      })
+      .where(eq(userSessions.id, session.id));
+    throw new AppError(401, "Refresh token expired. Please login again");
+  }
+
+  if (session.refreshTokenHash !== hashToken(token)) {
+    throw new AppError(401, "Invalid or rotated refresh token");
+  }
+
+  const [account] = await db
     .select()
     .from(accounts)
     .where(eq(accounts.id, payload.sub));
 
-  if (!row) {
+  if (!account) {
     throw new AppError(401, "Account no longer exists");
   }
 
-  if (!row.activeSessionId) {
-    throw new AppError(401, "Session logged out. Please login again");
-  }
+  const [newAccessToken, newRefreshToken] = await Promise.all([
+    signAccessToken({
+      accountId: account.id,
+      sessionId: session.id,
+      number: account.number,
+    }),
+    signRefreshToken({
+      accountId: account.id,
+      sessionId: session.id,
+      number: account.number,
+    }),
+  ]);
 
-  if (row.activeSessionId !== payload.sessionId) {
-    throw new AppError(401, "Session expired: logged in on another device");
-  }
+  await db
+    .update(userSessions)
+    .set({
+      refreshTokenHash: hashToken(newRefreshToken),
+      expiresAt: getRefreshExpiryDate(),
+      deviceInfo: meta.deviceInfo ?? session.deviceInfo,
+      ipAddress: meta.ipAddress ?? session.ipAddress,
+      updatedAt: new Date(),
+    })
+    .where(eq(userSessions.id, session.id));
 
-  if (row.refreshTokenHash !== hashToken(token)) {
-    throw new AppError(401, "Invalid or rotated refresh token");
-  }
-
-  return rotateAccountSession(row);
+  return {
+    account,
+    accessToken: newAccessToken,
+    refreshToken: newRefreshToken,
+    tokenType: "Bearer",
+    expiresIn: ACCESS_TOKEN_EXPIRES_IN,
+  };
 }
 
 /**
- * Clears the active session in DB so existing access/refresh tokens immediately stop working.
+ * Revokes the current session row in `user_sessions`.
  */
-export async function logoutAccountSession(accountId: string): Promise<void> {
+export async function logoutAccountSession(sessionId: string): Promise<void> {
+  const now = new Date();
   await db
-    .update(accounts)
+    .update(userSessions)
     .set({
-      activeSessionId: null,
-      refreshTokenHash: null,
-      updatedAt: new Date(),
+      isActive: false,
+      revokedAt: now,
+      revokedReason: "user_logout",
+      updatedAt: now,
     })
-    .where(eq(accounts.id, accountId));
+    .where(eq(userSessions.id, sessionId));
 }

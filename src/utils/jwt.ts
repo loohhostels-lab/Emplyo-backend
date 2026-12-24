@@ -132,3 +132,27 @@ export function verifyRefreshToken(token: string): Promise<AuthTokenPayload> {
 export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
+
+/**
+ * Parses a duration string like `30d`, `12h`, `15m`, or `60s` into a future Date.
+ */
+export function getRefreshExpiryDate(
+  duration: string = REFRESH_TOKEN_EXPIRES_IN,
+): Date {
+  const match = /^(\d+)\s*([smhd])$/i.exec(duration.trim());
+  const multipliers: Record<string, number> = {
+    s: 1000,
+    m: 60 * 1000,
+    h: 60 * 60 * 1000,
+    d: 24 * 60 * 60 * 1000,
+  };
+
+  if (!match) {
+    return new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  }
+
+  const amount = Number(match[1]);
+  const unit = match[2]!.toLowerCase();
+  const ms = amount * (multipliers[unit] ?? 24 * 60 * 60 * 1000);
+  return new Date(Date.now() + ms);
+}
