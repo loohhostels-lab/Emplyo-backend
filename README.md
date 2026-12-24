@@ -75,7 +75,8 @@ Uses `@neondatabase/serverless` (`neon(process.env.DATABASE_URL)`) with Drizzle 
 | `PUT` / `PATCH` | `/api/v1/update-account/:id` | Update an account *(Bearer)* |
 | `DELETE` | `/api/v1/delete-account/:id` | Delete an account *(Bearer)* |
 
-Full request/response schemas and validation rules are documented in [docs/accounts-api.md](./docs/accounts-api.md).
+Full request/response schemas and validation rules are documented in [docs/accounts-api.md](./docs/accounts-api.md).  
+For frontend apps / AI handoff, see [docs/frontend-integration-guide.md](./docs/frontend-integration-guide.md).
 
 ## Deployment (Render)
 
@@ -94,8 +95,9 @@ Ready to deploy via Docker + `render.yaml` Blueprint. See [docs/deployment-rende
 ├── render.yaml                         # Render Blueprint deployment configuration
 ├── tsconfig.json                       # TypeScript configuration
 ├── docs/
-│   ├── accounts-api.md                 # Accounts CRUD API documentation
-│   └── deployment-render.md            # Render deployment guide
+│   ├── accounts-api.md                 # Accounts & Auth API documentation
+│   ├── deployment-render.md            # Render deployment guide
+│   └── frontend-integration-guide.md   # Complete frontend / AI handoff specification
 └── src/
     ├── config/
     │   └── db.ts                       # Neon + Drizzle ORM client (db, sql) and health check
