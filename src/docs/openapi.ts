@@ -797,6 +797,12 @@ export const openApiSpec = {
         type: "object",
         properties: {
           status: { type: "string", example: "error" },
+          error: {
+            type: "string",
+            example: "SESSION_REVOKED",
+            description:
+              "Optional machine-readable error code (e.g. `SESSION_REVOKED`, `SESSION_LOGGED_OUT`)",
+          },
           message: { type: "string", example: "Validation failed" },
           details: {
             type: "object",

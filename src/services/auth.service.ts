@@ -173,11 +173,20 @@ export async function refreshSessionTokens(
   }
 
   if (!session.isActive) {
-    const message =
-      session.revokedReason === "logged_in_on_another_device"
-        ? "Session expired: logged in on another device"
-        : "Session logged out. Please login again";
-    throw new AppError(401, message);
+    if (session.revokedReason === "logged_in_on_another_device") {
+      throw new AppError(
+        401,
+        "Session expired: logged in on another device",
+        undefined,
+        "SESSION_REVOKED",
+      );
+    }
+    throw new AppError(
+      401,
+      "Session logged out. Please login again",
+      undefined,
+      "SESSION_LOGGED_OUT",
+    );
   }
 
   if (session.expiresAt <= new Date()) {

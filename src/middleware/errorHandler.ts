@@ -40,6 +40,7 @@ export function errorHandler(
   if (err instanceof AppError) {
     res.status(err.statusCode).json({
       status: "error",
+      ...(err.errorCode ? { error: err.errorCode } : {}),
       message: err.message,
       ...(err.details ? { details: err.details } : {}),
     });

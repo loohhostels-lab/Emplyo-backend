@@ -254,7 +254,7 @@ Requires `Authorization: Bearer <accessToken>`.
 | Status | Cause |
 | --- | --- |
 | `400 Bad Request` | Missing/invalid fields, invalid enum value, invalid date, or invalid `:id` |
-| `401 Unauthorized` | Missing/invalid Bearer token, logged out, or logged in on another device |
+| `401 Unauthorized` | Missing/invalid Bearer token, `SESSION_LOGGED_OUT`, or `SESSION_REVOKED` (`"error": "SESSION_REVOKED"` when logged in on another device) |
 | `404 Not Found` | Account ID, phone number (on login without details), or route does not exist |
 | `409 Conflict` | Duplicate `email`, `number`, or `employeeId` |
 | `500 Internal Server Error` | Unexpected server or database error |
