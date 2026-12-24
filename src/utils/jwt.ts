@@ -36,8 +36,7 @@ function getSecretKey(kind: "access" | "refresh"): Uint8Array {
   return new TextEncoder().encode(fallbackSecrets[kind]);
 }
 
-export const ACCESS_TOKEN_EXPIRES_IN =
-  process.env.JWT_ACCESS_EXPIRES_IN?.trim() || "15m";
+export const ACCESS_TOKEN_EXPIRES_IN = process.env.JWT_ACCESS_EXPIRES_IN?.trim() || "1m";
 export const REFRESH_TOKEN_EXPIRES_IN =
   process.env.JWT_REFRESH_EXPIRES_IN?.trim() || "30d";
 
