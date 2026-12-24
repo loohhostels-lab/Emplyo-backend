@@ -24,3 +24,24 @@ export const db = drizzle(sql, { schema });
 export async function checkDatabaseConnection(): Promise<void> {
   await sql`SELECT 1`;
 }
+
+/**
+ * Ensures the `accounts` table has the latest auth/session columns and unique `number` constraint.
+ */
+export async function ensureAccountsSchema(): Promise<void> {
+  await sql`
+    ALTER TABLE accounts
+    ADD COLUMN IF NOT EXISTS active_session_id TEXT,
+    ADD COLUMN IF NOT EXISTS refresh_token_hash TEXT
+  `;
+  await sql`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'accounts_number_unique'
+      ) THEN
+        ALTER TABLE accounts ADD CONSTRAINT accounts_number_unique UNIQUE (number);
+      END IF;
+    END $$;
+  `;
+}

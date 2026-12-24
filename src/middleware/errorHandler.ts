@@ -48,9 +48,14 @@ export function errorHandler(
 
   const pgErr = extractPostgresError(err);
   if (pgErr?.code === "23505") {
-    const message = pgErr.constraint?.includes("employee_id")
-      ? "An account with this employeeId already exists"
-      : "An account with this email already exists";
+    let message = "Account with these unique details already exists";
+    if (pgErr.constraint?.includes("employee_id")) {
+      message = "An account with this employeeId already exists";
+    } else if (pgErr.constraint?.includes("number")) {
+      message = "An account with this number already exists";
+    } else if (pgErr.constraint?.includes("email")) {
+      message = "An account with this email already exists";
+    }
 
     res.status(409).json({
       status: "error",

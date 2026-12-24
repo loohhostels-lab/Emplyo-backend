@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import {
-  createAccount,
+  createAccountWithSession,
   deleteAccount,
   getAccountById,
   getAllAccounts,
@@ -14,23 +14,23 @@ import {
 } from "../utils/accountValidation.ts";
 
 /**
- * Creates a new account (`POST /api/accounts`).
+ * Creates a new account and returns access & refresh tokens (`POST /api/v1/create-account`).
  */
 export async function createAccountHandler(
   req: Request,
   res: Response,
 ): Promise<void> {
   const input = validateCreateAccount(req.body);
-  const account = await createAccount(input);
+  const result = await createAccountWithSession(input);
   res.status(201).json({
     status: "ok",
     message: "Account created successfully",
-    data: account,
+    data: result,
   });
 }
 
 /**
- * Lists accounts with optional filtering (`GET /api/accounts`).
+ * Lists accounts with optional filtering (`GET /api/v1/accounts`).
  */
 export async function getAccountsHandler(
   req: Request,
@@ -46,7 +46,7 @@ export async function getAccountsHandler(
 }
 
 /**
- * Fetches a single account by ID (`GET /api/accounts/:id`).
+ * Fetches a single account by ID (`GET /api/v1/accounts/:id`).
  */
 export async function getAccountByIdHandler(
   req: Request,
@@ -61,7 +61,7 @@ export async function getAccountByIdHandler(
 }
 
 /**
- * Updates an account by ID (`PUT /api/accounts/:id` and `PATCH /api/accounts/:id`).
+ * Updates an account by ID (`PUT /api/v1/update-account/:id` and `PATCH /api/v1/update-account/:id`).
  */
 export async function updateAccountHandler(
   req: Request,
@@ -78,7 +78,7 @@ export async function updateAccountHandler(
 }
 
 /**
- * Deletes an account by ID (`DELETE /api/accounts/:id`).
+ * Deletes an account by ID (`DELETE /api/v1/delete-account/:id`).
  */
 export async function deleteAccountHandler(
   req: Request,

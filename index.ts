@@ -4,7 +4,10 @@ import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import helmet from "helmet";
 import morgan from "morgan";
-import { checkDatabaseConnection } from "./src/config/db.ts";
+import {
+  checkDatabaseConnection,
+  ensureAccountsSchema,
+} from "./src/config/db.ts";
 import { openApiSpec } from "./src/docs/openapi.ts";
 import { errorHandler, notFoundHandler } from "./src/middleware/errorHandler.ts";
 import v1Routes from "./src/routes/v1/index.ts";
@@ -66,9 +69,10 @@ app.use(errorHandler);
 async function startServer(): Promise<void> {
   try {
     await checkDatabaseConnection();
-    console.log("Database connected");
+    await ensureAccountsSchema();
+    console.log("Database connected and schema verified");
   } catch (error) {
-    console.error("Failed to connect to database:", error);
+    console.error("Failed to initialize database:", error);
   }
 
   app.listen(PORT, "0.0.0.0", () => {

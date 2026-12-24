@@ -1,4 +1,7 @@
-import { DEPARTMENTS, EMPLOYMENT_TYPES } from "../db/schemas/account.schema.ts";
+import {
+  DEPARTMENTS,
+  EMPLOYMENT_TYPES,
+} from "../db/schemas/account.schema.ts";
 
 const accountProperties = {
   id: {
@@ -31,7 +34,8 @@ const accountProperties = {
   designation: {
     type: "string",
     example: "Operations Lead",
-    description: "Designation / Role (`role` is also accepted as an alias on write requests)",
+    description:
+      "Designation / Role (`role` is also accepted as an alias on write requests)",
   },
   joiningDate: { type: "string", format: "date", example: "2026-12-01" },
   employmentType: {
@@ -73,6 +77,33 @@ const createAccountInputProperties = {
   profileImage: accountProperties.profileImage,
 } as const;
 
+const authResponseSchema = {
+  type: "object",
+  properties: {
+    account: { $ref: "#/components/schemas/Account" },
+    accessToken: {
+      type: "string",
+      example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    },
+    refreshToken: {
+      type: "string",
+      example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    },
+    tokenType: { type: "string", example: "Bearer" },
+    expiresIn: { type: "string", example: "15m" },
+  },
+} as const;
+
+const unauthorizedResponse = {
+  description:
+    "Missing/invalid Bearer token or session expired because user logged in on another device",
+  content: {
+    "application/json": {
+      schema: { $ref: "#/components/schemas/ErrorResponse" },
+    },
+  },
+} as const;
+
 /**
  * OpenAPI 3.1 specification rendered by Scalar at `/docs` and served at `/openapi.json`.
  */
@@ -82,7 +113,7 @@ export const openApiSpec = {
     title: "Emplyo Backend API",
     version: "1.0.0",
     description:
-      "REST API for Emplyo built with Bun, Express 5, Drizzle ORM, and Neon PostgreSQL.",
+      "REST API for Emplyo built with Bun, Express 5, Drizzle ORM, Neon PostgreSQL, and Bearer JWT Single-Device Session Auth.",
   },
   servers: [
     {
@@ -92,6 +123,11 @@ export const openApiSpec = {
   ],
   tags: [
     { name: "System", description: "Server and database health checks" },
+    {
+      name: "Auth",
+      description:
+        "Phone-number login, Bearer access/refresh tokens, and single-device session enforcement",
+    },
     { name: "Accounts", description: "Employee account CRUD operations" },
   ],
   paths: {
@@ -164,10 +200,180 @@ export const openApiSpec = {
         },
       },
     },
+    "/api/v1/auth/login": {
+      post: {
+        tags: ["Auth"],
+        summary: "Login by phone number (or register with full details)",
+        description:
+          "Send `{ number }` to log in. Logging in on a new device invalidates the previous device's session automatically. If the number does not exist yet and full account registration fields are included, creates the account and returns tokens.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["number"],
+                properties: {
+                  number: { type: "string", example: "+91-9876543210" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Login successful (previous device session invalidated)",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    status: { type: "string", example: "ok" },
+                    message: { type: "string", example: "Login successful" },
+                    data: authResponseSchema,
+                  },
+                },
+              },
+            },
+          },
+          "201": {
+            description:
+              "Account created and logged in (when full details were provided for a new number)",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    status: { type: "string", example: "ok" },
+                    message: {
+                      type: "string",
+                      example: "Account created and logged in successfully",
+                    },
+                    data: authResponseSchema,
+                  },
+                },
+              },
+            },
+          },
+          "400": {
+            description: "Validation failed",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ErrorResponse" },
+              },
+            },
+          },
+          "404": {
+            description:
+              "Account not found for this number (when only number is sent)",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ErrorResponse" },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/v1/auth/refresh": {
+      post: {
+        tags: ["Auth"],
+        summary: "Refresh access & refresh tokens",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["refreshToken"],
+                properties: {
+                  refreshToken: {
+                    type: "string",
+                    example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Tokens refreshed successfully",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    status: { type: "string", example: "ok" },
+                    message: {
+                      type: "string",
+                      example: "Tokens refreshed successfully",
+                    },
+                    data: authResponseSchema,
+                  },
+                },
+              },
+            },
+          },
+          "401": unauthorizedResponse,
+        },
+      },
+    },
+    "/api/v1/auth/me": {
+      get: {
+        tags: ["Auth"],
+        summary: "Get current authenticated account",
+        security: [{ BearerAuth: [] }],
+        responses: {
+          "200": {
+            description: "Authenticated account profile",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    status: { type: "string", example: "ok" },
+                    data: { $ref: "#/components/schemas/Account" },
+                  },
+                },
+              },
+            },
+          },
+          "401": unauthorizedResponse,
+        },
+      },
+    },
+    "/api/v1/auth/logout": {
+      post: {
+        tags: ["Auth"],
+        summary: "Logout current session",
+        security: [{ BearerAuth: [] }],
+        responses: {
+          "200": {
+            description: "Logged out successfully",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    status: { type: "string", example: "ok" },
+                    message: {
+                      type: "string",
+                      example: "Logged out successfully",
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "401": unauthorizedResponse,
+        },
+      },
+    },
     "/api/v1/create-account": {
       post: {
         tags: ["Accounts"],
-        summary: "Create account",
+        summary: "Create account & issue access/refresh tokens",
         requestBody: {
           required: true,
           content: {
@@ -178,7 +384,7 @@ export const openApiSpec = {
         },
         responses: {
           "201": {
-            description: "Account created successfully",
+            description: "Account created successfully with Bearer token pair",
             content: {
               "application/json": {
                 schema: {
@@ -189,7 +395,7 @@ export const openApiSpec = {
                       type: "string",
                       example: "Account created successfully",
                     },
-                    data: { $ref: "#/components/schemas/Account" },
+                    data: authResponseSchema,
                   },
                 },
               },
@@ -204,7 +410,7 @@ export const openApiSpec = {
             },
           },
           "409": {
-            description: "Duplicate email or employeeId",
+            description: "Duplicate email, number, or employeeId",
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/ErrorResponse" },
@@ -218,6 +424,7 @@ export const openApiSpec = {
       get: {
         tags: ["Accounts"],
         summary: "List accounts",
+        security: [{ BearerAuth: [] }],
         parameters: [
           {
             name: "department",
@@ -236,7 +443,7 @@ export const openApiSpec = {
             in: "query",
             required: false,
             description:
-              "Case-insensitive match against name, email, employeeId, or designation",
+              "Case-insensitive match against name, email, number, employeeId, or designation",
             schema: { type: "string" },
           },
         ],
@@ -267,6 +474,7 @@ export const openApiSpec = {
               },
             },
           },
+          "401": unauthorizedResponse,
         },
       },
     },
@@ -283,6 +491,7 @@ export const openApiSpec = {
       get: {
         tags: ["Accounts"],
         summary: "Get account by ID",
+        security: [{ BearerAuth: [] }],
         responses: {
           "200": {
             description: "Account found",
@@ -298,6 +507,7 @@ export const openApiSpec = {
               },
             },
           },
+          "401": unauthorizedResponse,
           "404": {
             description: "Account not found",
             content: {
@@ -322,6 +532,7 @@ export const openApiSpec = {
       put: {
         tags: ["Accounts"],
         summary: "Update account (PUT)",
+        security: [{ BearerAuth: [] }],
         requestBody: {
           required: true,
           content: {
@@ -357,6 +568,7 @@ export const openApiSpec = {
               },
             },
           },
+          "401": unauthorizedResponse,
           "404": {
             description: "Account not found",
             content: {
@@ -366,7 +578,7 @@ export const openApiSpec = {
             },
           },
           "409": {
-            description: "Duplicate email or employeeId",
+            description: "Duplicate email, number, or employeeId",
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/ErrorResponse" },
@@ -378,6 +590,7 @@ export const openApiSpec = {
       patch: {
         tags: ["Accounts"],
         summary: "Update account (PATCH)",
+        security: [{ BearerAuth: [] }],
         requestBody: {
           required: true,
           content: {
@@ -413,6 +626,7 @@ export const openApiSpec = {
               },
             },
           },
+          "401": unauthorizedResponse,
           "404": {
             description: "Account not found",
             content: {
@@ -422,7 +636,7 @@ export const openApiSpec = {
             },
           },
           "409": {
-            description: "Duplicate email or employeeId",
+            description: "Duplicate email, number, or employeeId",
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/ErrorResponse" },
@@ -445,6 +659,7 @@ export const openApiSpec = {
       delete: {
         tags: ["Accounts"],
         summary: "Delete account",
+        security: [{ BearerAuth: [] }],
         responses: {
           "200": {
             description: "Account deleted successfully",
@@ -472,6 +687,7 @@ export const openApiSpec = {
               },
             },
           },
+          "401": unauthorizedResponse,
           "404": {
             description: "Account not found",
             content: {
@@ -485,6 +701,15 @@ export const openApiSpec = {
     },
   },
   components: {
+    securitySchemes: {
+      BearerAuth: {
+        type: "http",
+        scheme: "bearer",
+        bearerFormat: "JWT",
+        description:
+          "Pass `Authorization: Bearer <accessToken>` obtained from `/api/v1/create-account`, `/api/v1/auth/login`, or `/api/v1/auth/refresh`.",
+      },
+    },
     schemas: {
       Account: {
         type: "object",

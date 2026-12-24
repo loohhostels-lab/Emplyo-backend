@@ -3,6 +3,7 @@ import {
   EMPLOYMENT_TYPES,
   accounts,
   type Account,
+  type AccountRow,
   type Department,
   type EmploymentType,
   type NewAccount,
@@ -13,6 +14,7 @@ export {
   EMPLOYMENT_TYPES,
   accounts,
   type Account,
+  type AccountRow,
   type Department,
   type EmploymentType,
   type NewAccount,
@@ -42,4 +44,12 @@ export interface AccountListFilters {
   department?: Department;
   employmentType?: EmploymentType;
   search?: string;
+}
+
+export interface AuthTokenResult {
+  account: Account;
+  accessToken: string;
+  refreshToken: string;
+  tokenType: "Bearer";
+  expiresIn: string;
 }

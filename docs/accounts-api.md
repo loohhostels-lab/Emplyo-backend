@@ -1,8 +1,21 @@
-# Accounts CRUD API (v1)
+# Accounts & Auth API (v1)
 
 Base URL: `/api/v1`
 
 All endpoints accept and return `application/json`.
+
+## Authentication & Single-Device Session Enforcement
+
+- Protected routes require header: `Authorization: Bearer <accessToken>`
+- **Both `POST /api/v1/create-account` and `POST /api/v1/auth/login` return:**
+  - `account`
+  - `accessToken` (JWT, default `15m`)
+  - `refreshToken` (JWT, default `30d`)
+  - `tokenType` (`"Bearer"`)
+  - `expiresIn`
+- **Single-Device Session Enforcement:** Each login/registration generates a new `activeSessionId` stored in Neon DB. When the same `number` logs in on a second device, `activeSessionId` is replaced — any API call or refresh from the first device immediately receives `401 Unauthorized` (`"Session expired: logged in on another device"`), triggering auto-logout.
+
+---
 
 ## Account Fields
 
@@ -11,7 +24,7 @@ All endpoints accept and return `application/json`.
 | `id` | `string` | Auto | Primary key (`TEXT`, auto-generated UUID) |
 | `name` | `string` | Yes | Full name |
 | `email` | `string` | Yes | Unique, valid email address (stored lowercased) |
-| `number` | `string` | Yes | Contact phone number |
+| `number` | `string` | Yes | Unique phone number (used for login) |
 | `gender` | `string` | Yes | Gender |
 | `dateOfBirth` | `string` | Yes | Calendar date in `YYYY-MM-DD` format |
 | `address` | `string` | Yes | Street / residential address |
@@ -42,9 +55,94 @@ All endpoints accept and return `application/json`.
 
 ---
 
-## Endpoints
+## Auth Endpoints
 
-### 1. Create Account — `POST /api/v1/create-account`
+### 1. Login by Phone Number — `POST /api/v1/auth/login`
+
+- Send `{ "number": "+91-9876543210" }` to log in an existing account (automatically invalidates any previous device's active session).
+- If the `number` is not registered yet **and** full registration fields are provided in the body, creates the account and returns `201 Created` with tokens. If only `number` is sent for an unregistered number, returns `404 Not Found`.
+
+Request body (existing user):
+
+```json
+{
+  "number": "+91-9876543210"
+}
+```
+
+Response (`200 OK`):
+
+```json
+{
+  "status": "ok",
+  "message": "Login successful",
+  "data": {
+    "account": {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "name": "Aarav Sharma",
+      "email": "aarav@emplyo.com",
+      "number": "+91-9876543210",
+      "gender": "Male",
+      "dateOfBirth": "1998-05-14",
+      "address": "42 MG Road",
+      "city": "Bengaluru",
+      "workLocation": "Bengaluru HQ",
+      "emergencyContact": "+91-9876500000",
+      "employeeId": "EMP-001",
+      "department": "Operations",
+      "designation": "Operations Lead",
+      "joiningDate": "2026-12-01",
+      "employmentType": "Full-Time",
+      "profileImage": "https://example.com/avatar.png",
+      "createdAt": "2026-12-17T12:30:00.000Z",
+      "updatedAt": "2026-12-24T09:10:00.000Z"
+    },
+    "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "tokenType": "Bearer",
+    "expiresIn": "15m"
+  }
+}
+```
+
+### 2. Refresh Tokens — `POST /api/v1/auth/refresh`
+
+Request body:
+
+```json
+{
+  "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+}
+```
+
+Response (`200 OK`): Returns updated `account`, new `accessToken`, and rotated `refreshToken`.
+
+### 3. Current User Profile — `GET /api/v1/auth/me` *(Protected)*
+
+Requires `Authorization: Bearer <accessToken>`.
+
+Response (`200 OK`): Returns `{ "status": "ok", "data": { ...account } }`.
+
+### 4. Logout — `POST /api/v1/auth/logout` *(Protected)*
+
+Requires `Authorization: Bearer <accessToken>`. Clears `activeSessionId` and `refreshTokenHash` in Neon DB.
+
+Response (`200 OK`):
+
+```json
+{
+  "status": "ok",
+  "message": "Logged out successfully"
+}
+```
+
+---
+
+## Account CRUD Endpoints
+
+### 1. Create Account — `POST /api/v1/create-account` *(Public)*
+
+Creates a new account and immediately returns `accessToken` and `refreshToken`.
 
 Request body:
 
@@ -75,99 +173,63 @@ Response (`201 Created`):
   "status": "ok",
   "message": "Account created successfully",
   "data": {
-    "id": "550e8400-e29b-41d4-a716-446655440000",
-    "name": "Aarav Sharma",
-    "email": "aarav@emplyo.com",
-    "number": "+91-9876543210",
-    "gender": "Male",
-    "dateOfBirth": "1998-05-14",
-    "address": "42 MG Road",
-    "city": "Bengaluru",
-    "workLocation": "Bengaluru HQ",
-    "emergencyContact": "+91-9876500000",
-    "employeeId": "EMP-001",
-    "department": "Operations",
-    "designation": "Operations Lead",
-    "joiningDate": "2026-12-01",
-    "employmentType": "Full-Time",
-    "profileImage": "https://example.com/avatar.png",
-    "createdAt": "2026-12-17T12:30:00.000Z",
-    "updatedAt": "2026-12-17T12:30:00.000Z"
+    "account": {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "name": "Aarav Sharma",
+      "email": "aarav@emplyo.com",
+      "number": "+91-9876543210",
+      "gender": "Male",
+      "dateOfBirth": "1998-05-14",
+      "address": "42 MG Road",
+      "city": "Bengaluru",
+      "workLocation": "Bengaluru HQ",
+      "emergencyContact": "+91-9876500000",
+      "employeeId": "EMP-001",
+      "department": "Operations",
+      "designation": "Operations Lead",
+      "joiningDate": "2026-12-01",
+      "employmentType": "Full-Time",
+      "profileImage": "https://example.com/avatar.png",
+      "createdAt": "2026-12-17T12:30:00.000Z",
+      "updatedAt": "2026-12-17T12:30:00.000Z"
+    },
+    "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "tokenType": "Bearer",
+    "expiresIn": "15m"
   }
 }
 ```
 
-### 2. List Accounts — `GET /api/v1/accounts`
+### 2. List Accounts — `GET /api/v1/accounts` *(Protected)*
+
+Requires `Authorization: Bearer <accessToken>`.
 
 Optional query parameters:
 - `department` — Filter by department
 - `employmentType` — Filter by employment type
-- `search` — Case-insensitive match against `name`, `email`, `employeeId`, or `designation`
+- `search` — Case-insensitive match against `name`, `email`, `number`, `employeeId`, or `designation`
 
 Example: `GET /api/v1/accounts?department=Operations&employmentType=Full-Time`
 
-Response (`200 OK`):
+### 3. Get Account by ID — `GET /api/v1/accounts/:id` *(Protected)*
 
-```json
-{
-  "status": "ok",
-  "count": 1,
-  "data": [ ... ]
-}
-```
+Requires `Authorization: Bearer <accessToken>`.
 
-### 3. Get Account by ID — `GET /api/v1/accounts/:id`
+### 4. Update Account — `PUT /api/v1/update-account/:id` or `PATCH /api/v1/update-account/:id` *(Protected)*
 
-Response (`200 OK`):
+Requires `Authorization: Bearer <accessToken>`.
 
-```json
-{
-  "status": "ok",
-  "data": { ... }
-}
-```
+### 5. Delete Account — `DELETE /api/v1/delete-account/:id` *(Protected)*
 
-### 4. Update Account — `PUT /api/v1/update-account/:id` or `PATCH /api/v1/update-account/:id`
-
-Send any subset of account fields to update:
-
-```json
-{
-  "department": "Digital Marketing",
-  "designation": "Growth Lead",
-  "employmentType": "Remote"
-}
-```
-
-Response (`200 OK`):
-
-```json
-{
-  "status": "ok",
-  "message": "Account updated successfully",
-  "data": { ... }
-}
-```
-
-### 5. Delete Account — `DELETE /api/v1/delete-account/:id`
-
-Response (`200 OK`):
-
-```json
-{
-  "status": "ok",
-  "message": "Account deleted successfully",
-  "data": {
-    "id": "550e8400-e29b-41d4-a716-446655440000"
-  }
-}
-```
+Requires `Authorization: Bearer <accessToken>`.
 
 ## Error Responses
 
 | Status | Cause |
 | --- | --- |
 | `400 Bad Request` | Missing/invalid fields, invalid enum value, invalid date, or invalid `:id` |
-| `404 Not Found` | Account ID or route does not exist |
-| `409 Conflict` | Duplicate `email` or `employeeId` |
+| `401 Unauthorized` | Missing/invalid Bearer token, logged out, or logged in on another device |
+| `404 Not Found` | Account ID, phone number (on login without details), or route does not exist |
+| `409 Conflict` | Duplicate `email`, `number`, or `employeeId` |
 | `500 Internal Server Error` | Unexpected server or database error |

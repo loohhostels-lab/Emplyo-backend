@@ -17,6 +17,10 @@ This guide deploys both the **Emplyo Backend API** and the **Scalar API Docs (`/
 3. Set **Health Check Path** to `/health`.
 4. Under **Environment Variables**, add:
    - `DATABASE_URL`: your Neon PostgreSQL connection string
+   - `JWT_ACCESS_SECRET`: a strong random secret for signing access tokens
+   - `JWT_REFRESH_SECRET`: a strong random secret for signing refresh tokens
+   - `JWT_ACCESS_EXPIRES_IN`: e.g. `15m`
+   - `JWT_REFRESH_EXPIRES_IN`: e.g. `30d`
 5. Click **Create Web Service**.
 
 *(Render automatically injects `PORT`, and the server binds to `0.0.0.0:$PORT`.)*

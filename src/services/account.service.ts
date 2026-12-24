@@ -1,26 +1,86 @@
+import { randomUUID } from "node:crypto";
 import { and, desc, eq, ilike, or, type SQL } from "drizzle-orm";
 import { db } from "../config/db.ts";
-import { accounts } from "../db/schemas/account.schema.ts";
+import { accounts, type AccountRow } from "../db/schemas/account.schema.ts";
 import type {
   Account,
   AccountListFilters,
+  AuthTokenResult,
   CreateAccountInput,
   UpdateAccountInput,
 } from "../models/account.model.ts";
 import { AppError } from "../utils/appError.ts";
+import {
+  ACCESS_TOKEN_EXPIRES_IN,
+  hashToken,
+  signAccessToken,
+  signRefreshToken,
+} from "../utils/jwt.ts";
+
+const publicAccountSelection = {
+  id: accounts.id,
+  name: accounts.name,
+  email: accounts.email,
+  number: accounts.number,
+  gender: accounts.gender,
+  dateOfBirth: accounts.dateOfBirth,
+  address: accounts.address,
+  city: accounts.city,
+  workLocation: accounts.workLocation,
+  emergencyContact: accounts.emergencyContact,
+  employeeId: accounts.employeeId,
+  department: accounts.department,
+  designation: accounts.designation,
+  joiningDate: accounts.joiningDate,
+  employmentType: accounts.employmentType,
+  profileImage: accounts.profileImage,
+  createdAt: accounts.createdAt,
+  updatedAt: accounts.updatedAt,
+};
 
 /**
- * Inserts a new account record into Neon PostgreSQL via Drizzle ORM.
+ * Strips internal session/token columns before returning an account to API clients.
  */
-export async function createAccount(
+export function toPublicAccount(row: AccountRow): Account {
+  const { activeSessionId: _s, refreshTokenHash: _r, ...publicAccount } = row;
+  return publicAccount;
+}
+
+/**
+ * Inserts a new account and immediately issues a single-device Bearer session token pair.
+ */
+export async function createAccountWithSession(
   input: CreateAccountInput,
-): Promise<Account> {
-  const [created] = await db.insert(accounts).values(input).returning();
+): Promise<AuthTokenResult> {
+  const accountId = randomUUID();
+  const sessionId = randomUUID();
+
+  const [accessToken, refreshToken] = await Promise.all([
+    signAccessToken({ accountId, sessionId, number: input.number }),
+    signRefreshToken({ accountId, sessionId, number: input.number }),
+  ]);
+
+  const [created] = await db
+    .insert(accounts)
+    .values({
+      id: accountId,
+      ...input,
+      activeSessionId: sessionId,
+      refreshTokenHash: hashToken(refreshToken),
+    })
+    .returning(publicAccountSelection);
 
   if (!created) {
     throw new AppError(500, "Failed to create account");
   }
-  return created;
+
+  return {
+    account: created,
+    accessToken,
+    refreshToken,
+    tokenType: "Bearer",
+    expiresIn: ACCESS_TOKEN_EXPIRES_IN,
+  };
 }
 
 /**
@@ -44,6 +104,7 @@ export async function getAllAccounts(
     const searchCondition = or(
       ilike(accounts.name, pattern),
       ilike(accounts.email, pattern),
+      ilike(accounts.number, pattern),
       ilike(accounts.employeeId, pattern),
       ilike(accounts.designation, pattern),
     );
@@ -53,7 +114,7 @@ export async function getAllAccounts(
   }
 
   return db
-    .select()
+    .select(publicAccountSelection)
     .from(accounts)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(accounts.createdAt), desc(accounts.id));
@@ -64,7 +125,7 @@ export async function getAllAccounts(
  */
 export async function getAccountById(id: string): Promise<Account> {
   const [account] = await db
-    .select()
+    .select(publicAccountSelection)
     .from(accounts)
     .where(eq(accounts.id, id));
 
@@ -93,7 +154,7 @@ export async function updateAccount(
       updatedAt: new Date(),
     })
     .where(eq(accounts.id, id))
-    .returning();
+    .returning(publicAccountSelection);
 
   if (!updated) {
     throw new AppError(404, `Account with id ${id} not found`);

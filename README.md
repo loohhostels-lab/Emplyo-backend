@@ -28,6 +28,10 @@ bun run db:push
 | --- | --- | --- |
 | `PORT` | `3000` | Port on which the HTTP server listens |
 | `DATABASE_URL` | *(required)* | Neon PostgreSQL connection string (`postgresql://...`) |
+| `JWT_ACCESS_SECRET` | *(runtime fallback in dev)* | Secret used to sign/verify Bearer access tokens |
+| `JWT_REFRESH_SECRET` | *(runtime fallback in dev)* | Secret used to sign/verify refresh tokens |
+| `JWT_ACCESS_EXPIRES_IN` | `15m` | Access token lifetime |
+| `JWT_REFRESH_EXPIRES_IN` | `30d` | Refresh token lifetime |
 
 ## Scripts
 
@@ -59,11 +63,15 @@ Uses `@neondatabase/serverless` (`neon(process.env.DATABASE_URL)`) with Drizzle 
 | `GET` | `/health` | Server & Neon PostgreSQL health check |
 | `GET` | `/docs` | Interactive Scalar API Reference UI |
 | `GET` | `/openapi.json` | OpenAPI 3.1 JSON specification |
-| `POST` | `/api/v1/create-account` | Create a new account |
-| `GET` | `/api/v1/accounts` | List all accounts (with optional filters) |
-| `GET` | `/api/v1/accounts/:id` | Get a single account by ID |
-| `PUT` / `PATCH` | `/api/v1/update-account/:id` | Update an account |
-| `DELETE` | `/api/v1/delete-account/:id` | Delete an account |
+| `POST` | `/api/v1/auth/login` | Login by `number` (or auto-create with full details); invalidates prior device |
+| `POST` | `/api/v1/auth/refresh` | Rotate access & refresh tokens |
+| `GET` | `/api/v1/auth/me` | Get authenticated user profile *(Bearer)* |
+| `POST` | `/api/v1/auth/logout` | Logout current session *(Bearer)* |
+| `POST` | `/api/v1/create-account` | Create a new account & return tokens |
+| `GET` | `/api/v1/accounts` | List all accounts *(Bearer)* |
+| `GET` | `/api/v1/accounts/:id` | Get a single account by ID *(Bearer)* |
+| `PUT` / `PATCH` | `/api/v1/update-account/:id` | Update an account *(Bearer)* |
+| `DELETE` | `/api/v1/delete-account/:id` | Delete an account *(Bearer)* |
 
 Full request/response schemas and validation rules are documented in [docs/accounts-api.md](./docs/accounts-api.md).
 
@@ -90,7 +98,8 @@ Ready to deploy via Docker + `render.yaml` Blueprint. See [docs/deployment-rende
     ├── config/
     │   └── db.ts                       # Neon + Drizzle ORM client (db, sql) and health check
     ├── controllers/
-    │   └── account.controller.ts       # HTTP request/response handlers for accounts
+    │   ├── account.controller.ts       # HTTP request/response handlers for accounts
+    │   └── auth.controller.ts          # Auth handlers (login, refresh, me, logout)
     ├── db/
     │   └── schemas/
     │       ├── account.schema.ts       # Drizzle PostgreSQL schema for `accounts` table
@@ -98,16 +107,20 @@ Ready to deploy via Docker + `render.yaml` Blueprint. See [docs/deployment-rende
     ├── docs/
     │   └── openapi.ts                  # OpenAPI 3.1 spec served at /openapi.json for Scalar UI
     ├── middleware/
+    │   ├── auth.middleware.ts          # Bearer JWT verification + single-device session guard
     │   └── errorHandler.ts             # 404 & global JSON error-handling middleware
     ├── models/
     │   └── account.model.ts            # Re-exported schema types & request/filter interfaces
     ├── routes/
     │   └── v1/
     │       ├── account.routes.ts       # v1 account CRUD route definitions
+    │       ├── auth.routes.ts          # v1 auth route definitions
     │       └── index.ts                # v1 API router mounted at /api/v1
     ├── services/
-    │   └── account.service.ts          # Drizzle ORM CRUD queries for accounts
+    │   ├── account.service.ts          # Drizzle ORM CRUD queries for accounts
+    │   └── auth.service.ts             # Number login, token rotation, and session logout
     └── utils/
         ├── accountValidation.ts        # Payload, date, enum, and filter validation
-        └── appError.ts                 # Typed HTTP error class
+        ├── appError.ts                 # Typed HTTP error class
+        └── jwt.ts                      # HS256 JWT signing/verification & SHA-256 token hashing
 ```

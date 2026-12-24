@@ -28,7 +28,7 @@ export const accounts = pgTable("accounts", {
     .default(sql`gen_random_uuid()::text`),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
-  number: text("number").notNull(),
+  number: text("number").notNull().unique(),
   gender: text("gender").notNull(),
   dateOfBirth: date("date_of_birth", { mode: "string" }).notNull(),
   address: text("address").notNull(),
@@ -41,6 +41,8 @@ export const accounts = pgTable("accounts", {
   joiningDate: date("joining_date", { mode: "string" }).notNull(),
   employmentType: text("employment_type").$type<EmploymentType>().notNull(),
   profileImage: text("profile_image"),
+  activeSessionId: text("active_session_id"),
+  refreshTokenHash: text("refresh_token_hash"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -49,5 +51,9 @@ export const accounts = pgTable("accounts", {
     .defaultNow(),
 });
 
-export type Account = typeof accounts.$inferSelect;
+export type AccountRow = typeof accounts.$inferSelect;
+export type Account = Omit<
+  AccountRow,
+  "activeSessionId" | "refreshTokenHash"
+>;
 export type NewAccount = typeof accounts.$inferInsert;
