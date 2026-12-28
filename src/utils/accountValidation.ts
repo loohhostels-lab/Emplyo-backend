@@ -1,7 +1,9 @@
 import {
+  ACCOUNT_ROLES,
   DEPARTMENTS,
   EMPLOYMENT_TYPES,
   type AccountListFilters,
+  type AccountRole,
   type CreateAccountInput,
   type Department,
   type EmploymentType,
@@ -114,11 +116,21 @@ function parseAccountFields(
 
   // Support either `designation` or `role` to match "Designation/ Role"
   if ("designation" in body || "role" in body || requireAll) {
-    const value = asTrimmedString(body.designation ?? body.role);
-    if (!value) {
+    const rawRole = asTrimmedString(body.role);
+    const isAccountRoleValue =
+      rawRole !== null && ACCOUNT_ROLES.includes(rawRole as AccountRole);
+
+    const designationValue = asTrimmedString(
+      body.designation ?? (isAccountRoleValue ? undefined : body.role),
+    );
+    if (!designationValue && ("designation" in body || requireAll)) {
       errors.designation = "designation is required";
-    } else {
-      data.designation = value;
+    } else if (designationValue) {
+      data.designation = designationValue;
+    }
+
+    if ("role" in body && isAccountRoleValue) {
+      data.role = rawRole as AccountRole;
     }
   }
 
@@ -196,6 +208,7 @@ export function validateCreateAccount(rawBody: unknown): CreateAccountInput {
     employeeId: data.employeeId ?? null,
     department: data.department!,
     designation: data.designation!,
+    ...(data.role ? { role: data.role } : {}),
     joiningDate: data.joiningDate!,
     employmentType: data.employmentType!,
     profileImage: data.profileImage ?? null,

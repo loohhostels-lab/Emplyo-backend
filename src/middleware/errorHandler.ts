@@ -23,6 +23,7 @@ function extractPostgresError(err: unknown): PostgresErrorLike | undefined {
  */
 export function notFoundHandler(req: Request, res: Response): void {
   res.status(404).json({
+    success: false,
     status: "error",
     message: `Route not found: ${req.method} ${req.originalUrl}`,
   });
@@ -39,10 +40,21 @@ export function errorHandler(
 ): void {
   if (err instanceof AppError) {
     res.status(err.statusCode).json({
+      success: false,
       status: "error",
       ...(err.errorCode ? { error: err.errorCode } : {}),
       message: err.message,
       ...(err.details ? { details: err.details } : {}),
+    });
+    return;
+  }
+
+  const bodyParserErr = err as { type?: string; status?: number } | undefined;
+  if (bodyParserErr?.type === "entity.too.large" || bodyParserErr?.status === 413) {
+    res.status(413).json({
+      success: false,
+      status: "error",
+      message: "Payload too large (max 512kb allowed)",
     });
     return;
   }
@@ -59,6 +71,7 @@ export function errorHandler(
     }
 
     res.status(409).json({
+      success: false,
       status: "error",
       message,
     });
@@ -67,6 +80,7 @@ export function errorHandler(
 
   console.error("Unhandled server error:", err);
   res.status(500).json({
+    success: false,
     status: "error",
     message: "Internal server error",
   });

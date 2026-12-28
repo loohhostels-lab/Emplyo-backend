@@ -16,8 +16,11 @@ export const EMPLOYMENT_TYPES = [
   "Remote",
 ] as const;
 
+export const ACCOUNT_ROLES = ["EMPLOYEE", "MANAGER", "ADMIN"] as const;
+
 export type Department = (typeof DEPARTMENTS)[number];
 export type EmploymentType = (typeof EMPLOYMENT_TYPES)[number];
+export type AccountRole = (typeof ACCOUNT_ROLES)[number];
 
 /**
  * Drizzle PostgreSQL schema for the `accounts` table in Neon DB.
@@ -38,6 +41,7 @@ export const accounts = pgTable("accounts", {
   employeeId: text("employee_id").unique(),
   department: text("department").$type<Department>().notNull(),
   designation: text("designation").notNull(),
+  role: text("role").$type<AccountRole>().notNull().default("EMPLOYEE"),
   joiningDate: date("joining_date", { mode: "string" }).notNull(),
   employmentType: text("employment_type").$type<EmploymentType>().notNull(),
   profileImage: text("profile_image"),

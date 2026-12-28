@@ -1,5 +1,10 @@
 import { Router } from "express";
 import {
+  getAppUsageHandler,
+  getAppUsageHistoryHandler,
+  syncAppUsageHandler,
+} from "../../controllers/appUsage.controller.ts";
+import {
   dutyOffHandler,
   dutyOnHandler,
   endBreakHandler,
@@ -21,5 +26,9 @@ router.post("/duty/break/start", startBreakHandler);
 router.post("/duty/break/end", endBreakHandler);
 router.post("/duty/break/log", logBreakHandler);
 router.get("/duty/history", getDutyHistoryHandler);
+
+router.post("/duty/app-usage/sync", syncAppUsageHandler);
+router.get("/duty/app-usage", getAppUsageHandler);
+router.get("/duty/app-usage/history", getAppUsageHistoryHandler);
 
 export default router;

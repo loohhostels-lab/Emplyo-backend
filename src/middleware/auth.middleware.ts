@@ -92,3 +92,28 @@ export async function requireAuth(
 
   next();
 }
+
+/**
+ * Restricts route access to accounts with `ADMIN` or `MANAGER` role.
+ */
+export function requireAdminOrManager(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): void {
+  if (!req.auth) {
+    throw new AppError(401, "Unauthorized");
+  }
+
+  const role = req.auth.account.role;
+  if (role !== "ADMIN" && role !== "MANAGER") {
+    throw new AppError(
+      403,
+      "Forbidden: ADMIN or MANAGER role is required",
+      undefined,
+      "FORBIDDEN",
+    );
+  }
+
+  next();
+}

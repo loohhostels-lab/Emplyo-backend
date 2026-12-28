@@ -1,8 +1,10 @@
 import {
+  ACCOUNT_ROLES,
   DEPARTMENTS,
   EMPLOYMENT_TYPES,
   accounts,
   type Account,
+  type AccountRole,
   type Department,
   type EmploymentType,
   type NewAccount,
@@ -14,11 +16,13 @@ import {
 } from "../db/schemas/session.schema.ts";
 
 export {
+  ACCOUNT_ROLES,
   DEPARTMENTS,
   EMPLOYMENT_TYPES,
   accounts,
   userSessions,
   type Account,
+  type AccountRole,
   type Department,
   type EmploymentType,
   type NewAccount,
@@ -39,6 +43,7 @@ export interface CreateAccountInput {
   employeeId: string | null;
   department: Department;
   designation: string;
+  role?: AccountRole;
   joiningDate: string;
   employmentType: EmploymentType;
   profileImage: string | null;

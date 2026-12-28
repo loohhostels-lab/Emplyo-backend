@@ -452,6 +452,10 @@ Phone numbers can be typed in any common format (`9876543210`, `+91-9876543210`,
 | Bearer | `POST` | `/duty/break/end` | — | `200`: `{ "status": "ok", "message": "...", "data": { breakRecord, shift, dashboard } }` |
 | Bearer | `POST` | `/duty/break/log` | `{ "startTime", "endTime", "breakType"?, "reason"?, "shiftId"? }` | `201`: `{ "status": "ok", "message": "...", "data": { breakRecord, shift, dashboard } }` |
 | Bearer | `GET` | `/duty/history` | `?date=&from=&to=&limit=` | `200`: `{ "status": "ok", "data": { count, dailySummaries, shifts } }` |
+| Bearer | `POST` | `/duty/app-usage/sync` | `{ dutyDate, timezone?, deviceId?, dutyRanges, apps }` | `200`: `{ "success": true, "message": "...", "data": { id, totalDutySeconds, totalForegroundMillis, totalOtherForegroundMillis, totalAppsCount, totalOpenCount, syncedAt } }` |
+| Bearer | `GET` | `/duty/app-usage` | `?date=YYYY-MM-DD&includeSelf=true\|false` | `200`: `{ "success": true, "message": "...", "data": { ..., apps } }` |
+| Bearer | `GET` | `/duty/app-usage/history` | `?from=&to=&limit=` | `200`: `{ "success": true, "message": "...", "data": { count, dailySummaries } }` |
+| Bearer (Admin/Mgr) | `GET` | `/admin/duty/app-usage` | `?userId=&date=&from=&to=&page=&limit=` | `200`: `{ "success": true, "data": { page, limit, total, records } }` |
 
 ### Error Shape
 

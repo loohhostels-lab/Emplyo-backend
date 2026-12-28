@@ -1,4 +1,5 @@
 import {
+  ACCOUNT_ROLES,
   DEPARTMENTS,
   EMPLOYMENT_TYPES,
 } from "../db/schemas/account.schema.ts";
@@ -41,6 +42,12 @@ const accountProperties = {
     description:
       "Designation / Role (`role` is also accepted as an alias on write requests)",
   },
+  role: {
+    type: "string",
+    enum: [...ACCOUNT_ROLES],
+    example: "EMPLOYEE",
+    description: "Access role (`EMPLOYEE`, `MANAGER`, or `ADMIN`)",
+  },
   joiningDate: { type: "string", format: "date", example: "2026-12-01" },
   employmentType: {
     type: "string",
@@ -76,6 +83,7 @@ const createAccountInputProperties = {
   employeeId: accountProperties.employeeId,
   department: accountProperties.department,
   designation: accountProperties.designation,
+  role: accountProperties.role,
   joiningDate: accountProperties.joiningDate,
   employmentType: accountProperties.employmentType,
   profileImage: accountProperties.profileImage,
@@ -137,6 +145,15 @@ export const openApiSpec = {
       name: "Duty Management",
       description:
         "Real-time Duty ON/OFF, working/break timer breakdown, break logging, and daily duty history",
+    },
+    {
+      name: "On Duty App Usage",
+      description:
+        "Sync and retrieve Android UsageEvents on-duty foreground app usage per day and multi-day history",
+    },
+    {
+      name: "Admin",
+      description: "Manager/Admin reporting endpoints",
     },
   ],
   paths: {
@@ -1173,6 +1190,241 @@ export const openApiSpec = {
         },
       },
     },
+    "/api/v1/duty/app-usage/sync": {
+      post: {
+        tags: ["On Duty App Usage"],
+        summary: "Sync / upsert on-duty app usage snapshot",
+        description:
+          "Idempotent upsert by `(userId, dutyDate)`. Do NOT send `iconBytes`; totals and `isWorkApp` are computed on the server.",
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/SyncAppUsageRequest" },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "On duty app usage synced successfully",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    success: { type: "boolean", example: true },
+                    status: { type: "string", example: "ok" },
+                    message: {
+                      type: "string",
+                      example: "On duty app usage synced successfully.",
+                    },
+                    data: { $ref: "#/components/schemas/DailyAppUsageSync" },
+                  },
+                },
+              },
+            },
+          },
+          "400": {
+            description: "Validation failed",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ErrorResponse" },
+              },
+            },
+          },
+          "401": unauthorizedResponse,
+        },
+      },
+    },
+    "/api/v1/duty/app-usage": {
+      get: {
+        tags: ["On Duty App Usage"],
+        summary: "Get single-day on-duty app usage",
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "date",
+            in: "query",
+            required: false,
+            schema: { type: "string", format: "date", example: "2026-12-28" },
+          },
+          {
+            name: "includeSelf",
+            in: "query",
+            required: false,
+            schema: { type: "boolean", default: true },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "App usage fetched successfully",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    success: { type: "boolean", example: true },
+                    status: { type: "string", example: "ok" },
+                    message: {
+                      type: "string",
+                      example: "App usage fetched successfully.",
+                    },
+                    data: { $ref: "#/components/schemas/DailyAppUsageDetail" },
+                  },
+                },
+              },
+            },
+          },
+          "401": unauthorizedResponse,
+        },
+      },
+    },
+    "/api/v1/duty/app-usage/history": {
+      get: {
+        tags: ["On Duty App Usage"],
+        summary: "Get multi-day on-duty app usage history",
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "from",
+            in: "query",
+            required: false,
+            schema: { type: "string", format: "date" },
+          },
+          {
+            name: "to",
+            in: "query",
+            required: false,
+            schema: { type: "string", format: "date" },
+          },
+          {
+            name: "limit",
+            in: "query",
+            required: false,
+            schema: { type: "integer", minimum: 1, maximum: 100, default: 30 },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "App usage history fetched successfully",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    success: { type: "boolean", example: true },
+                    status: { type: "string", example: "ok" },
+                    message: {
+                      type: "string",
+                      example: "App usage history fetched successfully.",
+                    },
+                    data: {
+                      type: "object",
+                      properties: {
+                        count: { type: "integer", example: 1 },
+                        dailySummaries: {
+                          type: "array",
+                          items: {
+                            $ref: "#/components/schemas/AppUsageHistorySummary",
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "401": unauthorizedResponse,
+        },
+      },
+    },
+    "/api/v1/admin/duty/app-usage": {
+      get: {
+        tags: ["Admin"],
+        summary: "Admin/Manager paginated on-duty app usage report",
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "userId",
+            in: "query",
+            required: false,
+            schema: { type: "string" },
+          },
+          {
+            name: "date",
+            in: "query",
+            required: false,
+            schema: { type: "string", format: "date" },
+          },
+          {
+            name: "from",
+            in: "query",
+            required: false,
+            schema: { type: "string", format: "date" },
+          },
+          {
+            name: "to",
+            in: "query",
+            required: false,
+            schema: { type: "string", format: "date" },
+          },
+          {
+            name: "page",
+            in: "query",
+            required: false,
+            schema: { type: "integer", minimum: 1, default: 1 },
+          },
+          {
+            name: "limit",
+            in: "query",
+            required: false,
+            schema: { type: "integer", minimum: 1, maximum: 100, default: 20 },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Admin app usage report",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    success: { type: "boolean", example: true },
+                    status: { type: "string", example: "ok" },
+                    message: { type: "string" },
+                    data: {
+                      type: "object",
+                      properties: {
+                        page: { type: "integer", example: 1 },
+                        limit: { type: "integer", example: 20 },
+                        total: { type: "integer", example: 1 },
+                        records: {
+                          type: "array",
+                          items: {
+                            $ref: "#/components/schemas/DailyAppUsageDetail",
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "401": unauthorizedResponse,
+          "403": {
+            description: "Forbidden: ADMIN or MANAGER role required",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ErrorResponse" },
+              },
+            },
+          },
+        },
+      },
+    },
   },
   components: {
     securitySchemes: {
@@ -1313,18 +1565,161 @@ export const openApiSpec = {
       ErrorResponse: {
         type: "object",
         properties: {
+          success: { type: "boolean", example: false },
           status: { type: "string", example: "error" },
           error: {
             type: "string",
             example: "SESSION_REVOKED",
             description:
-              "Optional machine-readable error code (e.g. `SESSION_REVOKED`, `SESSION_LOGGED_OUT`)",
+              "Optional machine-readable error code (e.g. `SESSION_REVOKED`, `SESSION_LOGGED_OUT`, `FORBIDDEN`)",
           },
           message: { type: "string", example: "Validation failed" },
           details: {
             type: "object",
             additionalProperties: { type: "string" },
           },
+        },
+      },
+      TimeRange: {
+        type: "object",
+        required: ["startTime", "endTime"],
+        properties: {
+          shiftId: { type: "string", example: "shift_01" },
+          startTime: {
+            type: "string",
+            format: "date-time",
+            example: "2026-12-28T03:30:00.000Z",
+          },
+          endTime: {
+            type: "string",
+            format: "date-time",
+            example: "2026-12-28T07:30:00.000Z",
+          },
+        },
+      },
+      HourlyUsageBucket: {
+        type: "object",
+        required: ["hourStart", "foregroundMillis"],
+        properties: {
+          hourStart: {
+            type: "string",
+            format: "date-time",
+            example: "2026-12-28T04:00:00.000Z",
+          },
+          foregroundMillis: { type: "integer", example: 600000 },
+        },
+      },
+      AppUsageEntryInput: {
+        type: "object",
+        required: ["packageName", "appName", "foregroundMillis", "openCount"],
+        properties: {
+          packageName: { type: "string", example: "com.example.emplyo" },
+          appName: { type: "string", example: "Emplyo" },
+          foregroundMillis: { type: "integer", example: 3240000 },
+          openCount: { type: "integer", example: 8 },
+          lastUsedAt: {
+            type: ["string", "null"],
+            format: "date-time",
+            example: "2026-12-28T10:28:15.000Z",
+          },
+          hourly: {
+            type: "array",
+            items: { $ref: "#/components/schemas/HourlyUsageBucket" },
+          },
+        },
+      },
+      SyncAppUsageRequest: {
+        type: "object",
+        required: ["dutyDate", "dutyRanges", "apps"],
+        properties: {
+          dutyDate: { type: "string", format: "date", example: "2026-12-28" },
+          timezone: { type: ["string", "null"], example: "Asia/Kolkata" },
+          deviceId: { type: ["string", "null"], example: "android_pixel_8" },
+          dutyRanges: {
+            type: "array",
+            items: { $ref: "#/components/schemas/TimeRange" },
+          },
+          apps: {
+            type: "array",
+            items: { $ref: "#/components/schemas/AppUsageEntryInput" },
+          },
+        },
+      },
+      AppUsageItemView: {
+        type: "object",
+        properties: {
+          packageName: { type: "string", example: "com.example.emplyo" },
+          appName: { type: "string", example: "Emplyo" },
+          foregroundMillis: { type: "integer", example: 3240000 },
+          openCount: { type: "integer", example: 8 },
+          lastUsedAt: { type: ["string", "null"], format: "date-time" },
+          isWorkApp: { type: "boolean", example: true },
+          sharePercent: { type: "number", example: 62.1 },
+          hourly: {
+            type: "array",
+            items: { $ref: "#/components/schemas/HourlyUsageBucket" },
+          },
+        },
+      },
+      DailyAppUsageSync: {
+        type: "object",
+        properties: {
+          id: { type: "string", format: "uuid" },
+          dutyDate: { type: "string", format: "date", example: "2026-12-28" },
+          timezone: { type: ["string", "null"], example: "Asia/Kolkata" },
+          totalDutySeconds: { type: "integer", example: 23400 },
+          totalForegroundMillis: { type: "integer", example: 5220000 },
+          totalOtherForegroundMillis: { type: "integer", example: 1980000 },
+          totalAppsCount: { type: "integer", example: 2 },
+          totalOpenCount: { type: "integer", example: 22 },
+          syncedAt: { type: "string", format: "date-time" },
+        },
+      },
+      DailyAppUsageDetail: {
+        type: "object",
+        properties: {
+          id: { type: ["string", "null"], format: "uuid" },
+          dutyDate: { type: "string", format: "date", example: "2026-12-28" },
+          timezone: { type: ["string", "null"], example: "Asia/Kolkata" },
+          deviceId: { type: ["string", "null"] },
+          dutyRanges: {
+            type: "array",
+            items: { $ref: "#/components/schemas/TimeRange" },
+          },
+          totalDutySeconds: { type: "integer", example: 23400 },
+          totalForegroundMillis: { type: "integer", example: 5220000 },
+          totalOtherForegroundMillis: { type: "integer", example: 1980000 },
+          totalAppsCount: { type: "integer", example: 2 },
+          totalOpenCount: { type: "integer", example: 22 },
+          syncedAt: { type: ["string", "null"], format: "date-time" },
+          apps: {
+            type: "array",
+            items: { $ref: "#/components/schemas/AppUsageItemView" },
+          },
+        },
+      },
+      AppUsageHistorySummary: {
+        type: "object",
+        properties: {
+          dutyDate: { type: "string", format: "date", example: "2026-12-28" },
+          totalDutySeconds: { type: "integer", example: 23400 },
+          totalForegroundMillis: { type: "integer", example: 5220000 },
+          totalOtherForegroundMillis: { type: "integer", example: 1980000 },
+          totalAppsCount: { type: "integer", example: 2 },
+          totalOpenCount: { type: "integer", example: 22 },
+          topApps: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                packageName: { type: "string" },
+                appName: { type: "string" },
+                foregroundMillis: { type: "integer" },
+                isWorkApp: { type: "boolean" },
+              },
+            },
+          },
+          syncedAt: { type: "string", format: "date-time" },
         },
       },
     },

@@ -118,8 +118,79 @@ export async function ensureAccountsSchema(): Promise<void> {
   `;
 
   await sql`
+    ALTER TABLE accounts
+    ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'EMPLOYEE'
+  `;
+
+  await sql`
     CREATE INDEX IF NOT EXISTS duty_breaks_account_start_idx
     ON duty_breaks (account_id, start_time)
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS daily_app_usage (
+      id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+      user_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      duty_date DATE NOT NULL,
+      timezone TEXT,
+      device_id TEXT,
+      duty_ranges JSONB NOT NULL DEFAULT '[]'::jsonb,
+      total_duty_seconds INTEGER NOT NULL DEFAULT 0,
+      total_foreground_millis BIGINT NOT NULL DEFAULT 0,
+      total_other_foreground_millis BIGINT NOT NULL DEFAULT 0,
+      total_apps_count INTEGER NOT NULL DEFAULT 0,
+      total_open_count INTEGER NOT NULL DEFAULT 0,
+      synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS daily_app_usage_user_date_uidx
+    ON daily_app_usage (user_id, duty_date)
+  `;
+
+  await sql`
+    CREATE INDEX IF NOT EXISTS daily_app_usage_user_date_desc_idx
+    ON daily_app_usage (user_id, duty_date)
+  `;
+
+  await sql`
+    CREATE INDEX IF NOT EXISTS daily_app_usage_date_user_idx
+    ON daily_app_usage (duty_date, user_id)
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS daily_app_usage_items (
+      id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+      daily_app_usage_id TEXT NOT NULL REFERENCES daily_app_usage(id) ON DELETE CASCADE,
+      package_name TEXT NOT NULL,
+      app_name TEXT NOT NULL,
+      foreground_millis BIGINT NOT NULL,
+      open_count INTEGER NOT NULL,
+      last_used_at TIMESTAMPTZ,
+      is_work_app BOOLEAN NOT NULL DEFAULT FALSE
+    )
+  `;
+
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS daily_app_usage_items_usage_pkg_uidx
+    ON daily_app_usage_items (daily_app_usage_id, package_name)
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS daily_app_usage_hourly (
+      id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+      app_usage_item_id TEXT NOT NULL REFERENCES daily_app_usage_items(id) ON DELETE CASCADE,
+      hour_start TIMESTAMPTZ NOT NULL,
+      foreground_millis BIGINT NOT NULL
+    )
+  `;
+
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS daily_app_usage_hourly_item_hour_uidx
+    ON daily_app_usage_hourly (app_usage_item_id, hour_start)
   `;
 
   const existingRows = await db
