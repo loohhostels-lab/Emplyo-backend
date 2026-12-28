@@ -55,6 +55,7 @@ Uses `@neondatabase/serverless` (`neon(process.env.DATABASE_URL)`) with Drizzle 
 - `checkDatabaseConnection()` — Executes `SELECT 1` to verify database connectivity.
 - `accounts` (`src/db/schemas/account.schema.ts`) — Drizzle `pgTable` definition for the `accounts` table (`id` is `TEXT` UUID primary key, `number` is normalized & unique).
 - `userSessions` (`src/db/schemas/session.schema.ts`) — Separate Drizzle `pgTable` (`user_sessions`) storing `refreshTokenHash`, `deviceInfo`, `ipAddress`, `isActive`, `expiresAt`, `revokedAt`, and `revokedReason` for single-device session enforcement.
+- `dutyShifts` & `dutyBreaks` (`src/db/schemas/duty.schema.ts`) — Drizzle `pgTable` schemas for Duty ON/OFF shifts, working/break seconds, and manual/automated break logs.
 
 ## API Endpoints
 
@@ -74,9 +75,18 @@ Uses `@neondatabase/serverless` (`neon(process.env.DATABASE_URL)`) with Drizzle 
 | `GET` | `/api/v1/accounts/:id` | Get a single account by ID *(Bearer)* |
 | `PUT` / `PATCH` | `/api/v1/update-account/:id` | Update an account *(Bearer)* |
 | `DELETE` | `/api/v1/delete-account/:id` | Delete an account *(Bearer)* |
+| `GET` | `/api/v1/duty/status` | Live duty status & today's working/break summary *(Bearer)* |
+| `POST` | `/api/v1/duty/on` | Turn Duty ON & record start timestamp *(Bearer)* |
+| `POST` | `/api/v1/duty/off` | Turn Duty OFF & calculate net working hours *(Bearer)* |
+| `POST` | `/api/v1/duty/break/start` | Start manual or automated break *(Bearer)* |
+| `POST` | `/api/v1/duty/break/end` | End active break & resume duty *(Bearer)* |
+| `POST` | `/api/v1/duty/break/log` | Log a completed break interval *(Bearer)* |
+| `GET` | `/api/v1/duty/history` | Daily duty history & cumulative durations *(Bearer)* |
 
-Full request/response schemas and validation rules are documented in [docs/accounts-api.md](./docs/accounts-api.md).  
-For frontend apps / AI handoff, see [docs/frontend-integration-guide.md](./docs/frontend-integration-guide.md).
+Full request/response schemas and validation rules are documented in:
+- [docs/accounts-api.md](./docs/accounts-api.md) *(Accounts & Auth)*
+- [docs/duty-api.md](./docs/duty-api.md) *(Module 2: Duty Management)*
+- [docs/frontend-integration-guide.md](./docs/frontend-integration-guide.md) *(Flutter MVC + Dio + MultiProvider AI handoff)*
 
 ## Deployment (Render)
 
@@ -97,16 +107,19 @@ Ready to deploy via Docker + `render.yaml` Blueprint. See [docs/deployment-rende
 ├── docs/
 │   ├── accounts-api.md                 # Accounts & Auth API documentation
 │   ├── deployment-render.md            # Render deployment guide
+│   ├── duty-api.md                     # Duty Management API documentation
 │   └── frontend-integration-guide.md   # Complete frontend / AI handoff specification
 └── src/
     ├── config/
     │   └── db.ts                       # Neon + Drizzle ORM client (db, sql) and health check
     ├── controllers/
     │   ├── account.controller.ts       # HTTP request/response handlers for accounts
-    │   └── auth.controller.ts          # Auth handlers (login, refresh, me, logout)
+    │   ├── auth.controller.ts          # Auth handlers (login, refresh, me, logout)
+    │   └── duty.controller.ts          # Duty ON/OFF, break, status, and history handlers
     ├── db/
     │   └── schemas/
     │       ├── account.schema.ts       # Drizzle PostgreSQL schema for `accounts` table
+    │       ├── duty.schema.ts          # Drizzle PostgreSQL schemas for `duty_shifts` & `duty_breaks`
     │       ├── session.schema.ts       # Drizzle PostgreSQL schema for `user_sessions` table
     │       └── index.ts                # Barrel export of all database schemas
     ├── docs/
@@ -115,18 +128,22 @@ Ready to deploy via Docker + `render.yaml` Blueprint. See [docs/deployment-rende
     │   ├── auth.middleware.ts          # Bearer JWT verification + single-device session guard
     │   └── errorHandler.ts             # 404 & global JSON error-handling middleware
     ├── models/
-    │   └── account.model.ts            # Re-exported schema types & request/filter interfaces
+    │   ├── account.model.ts            # Re-exported schema types & request/filter interfaces
+    │   └── duty.model.ts               # Duty status, shift view, and daily history interfaces
     ├── routes/
     │   └── v1/
     │       ├── account.routes.ts       # v1 account CRUD route definitions
     │       ├── auth.routes.ts          # v1 auth route definitions
+    │       ├── duty.routes.ts          # v1 duty management route definitions
     │       └── index.ts                # v1 API router mounted at /api/v1
     ├── services/
     │   ├── account.service.ts          # Drizzle ORM CRUD queries for accounts
-    │   └── auth.service.ts             # Number login, token rotation, and session logout
+    │   ├── auth.service.ts             # Number login, token rotation, and session logout
+    │   └── duty.service.ts             # Duty ON/OFF, break tracking, and history queries
     └── utils/
         ├── accountValidation.ts        # Payload, date, enum, and filter validation
         ├── appError.ts                 # Typed HTTP error class
+        ├── dutyValidation.ts           # Duty timestamps, break types, and duration formatters
         ├── jwt.ts                      # HS256 JWT signing/verification & SHA-256 token hashing
         └── phone.ts                    # Phone number normalization across formats
 ```

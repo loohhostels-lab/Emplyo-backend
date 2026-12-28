@@ -70,6 +70,58 @@ export async function ensureAccountsSchema(): Promise<void> {
     ON user_sessions (account_id, is_active)
   `;
 
+  await sql`
+    CREATE TABLE IF NOT EXISTS duty_shifts (
+      id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      duty_date DATE NOT NULL,
+      status TEXT NOT NULL DEFAULT 'ON_DUTY',
+      start_time TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      end_time TIMESTAMPTZ,
+      total_break_seconds INTEGER NOT NULL DEFAULT 0,
+      total_working_seconds INTEGER NOT NULL DEFAULT 0,
+      start_note TEXT,
+      end_note TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE INDEX IF NOT EXISTS duty_shifts_account_date_idx
+    ON duty_shifts (account_id, duty_date)
+  `;
+
+  await sql`
+    CREATE INDEX IF NOT EXISTS duty_shifts_account_status_idx
+    ON duty_shifts (account_id, status)
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS duty_breaks (
+      id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+      shift_id TEXT NOT NULL REFERENCES duty_shifts(id) ON DELETE CASCADE,
+      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      break_type TEXT NOT NULL DEFAULT 'MANUAL',
+      reason TEXT,
+      start_time TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      end_time TIMESTAMPTZ,
+      duration_seconds INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE INDEX IF NOT EXISTS duty_breaks_shift_idx
+    ON duty_breaks (shift_id)
+  `;
+
+  await sql`
+    CREATE INDEX IF NOT EXISTS duty_breaks_account_start_idx
+    ON duty_breaks (account_id, start_time)
+  `;
+
   const existingRows = await db
     .select({ id: schema.accounts.id, number: schema.accounts.number })
     .from(schema.accounts);

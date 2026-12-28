@@ -31,20 +31,26 @@ lib/
 │       └── token_storage_service.dart # FlutterSecureStorage for access & refresh tokens
 ├── models/
 │   ├── account_model.dart            # Account, CreateAccountPayload, UpdateAccountPayload
-│   └── auth_session_model.dart       # AuthSessionData (account, accessToken, refreshToken)
+│   ├── auth_session_model.dart       # AuthSessionData (account, accessToken, refreshToken)
+│   └── duty_model.dart               # DutyStatusDashboard, DutyShift, DutyBreak, DutyHistoryDay
 ├── services/
 │   ├── auth_service.dart             # checkNumber, login, refresh, getMe, logout
-│   └── account_service.dart          # createAccount, getAccounts, getById, update, delete
+│   ├── account_service.dart          # createAccount, getAccounts, getById, update, delete
+│   └── duty_service.dart             # getStatus, dutyOn, dutyOff, startBreak, endBreak, logBreak, history
 ├── controllers/                      # ChangeNotifier classes wired via MultiProvider
 │   ├── auth_controller.dart          # Auth state, login/register/logout, error messages
-│   └── account_controller.dart       # Accounts list, filters, CRUD state
+│   ├── account_controller.dart       # Accounts list, filters, CRUD state
+│   └── duty_controller.dart          # Live timer tick, Duty ON/OFF, break & history state
 ├── views/
 │   ├── auth/
 │   │   ├── phone_login_view.dart
 │   │   └── create_account_view.dart
-│   └── accounts/
-│       ├── accounts_list_view.dart
-│       └── account_detail_view.dart
+│   ├── accounts/
+│   │   ├── accounts_list_view.dart
+│   │   └── account_detail_view.dart
+│   └── duty/
+│       ├── duty_dashboard_view.dart
+│       └── duty_history_view.dart
 └── main.dart                         # MultiProvider + MaterialApp(navigatorKey: ...)
 ```
 
@@ -364,6 +370,9 @@ MultiProvider(
     ProxyProvider<ApiClient, AccountService>(
       update: (_, apiClient, __) => AccountService(dio: apiClient.dio),
     ),
+    ProxyProvider<ApiClient, DutyService>(
+      update: (_, apiClient, __) => DutyService(dio: apiClient.dio),
+    ),
     ChangeNotifierProxyProvider<AuthService, AuthController>(
       create: (ctx) => AuthController(authService: ctx.read<AuthService>()),
       update: (_, authService, previous) =>
@@ -374,6 +383,11 @@ MultiProvider(
           AccountController(accountService: ctx.read<AccountService>()),
       update: (_, accountService, previous) =>
           previous ?? AccountController(accountService: accountService),
+    ),
+    ChangeNotifierProxyProvider<DutyService, DutyController>(
+      create: (ctx) => DutyController(dutyService: ctx.read<DutyService>()),
+      update: (_, dutyService, previous) =>
+          previous ?? DutyController(dutyService: dutyService),
     ),
   ],
   child: MaterialApp(
@@ -431,6 +445,13 @@ Phone numbers can be typed in any common format (`9876543210`, `+91-9876543210`,
 | Bearer | `GET` | `/accounts/:id` | — | `200`: `{ "status": "ok", "data": account }` |
 | Bearer | `PUT`/`PATCH` | `/update-account/:id` | Partial fields | `200`: `{ "status": "ok", "message": "...", "data": account }` |
 | Bearer | `DELETE` | `/delete-account/:id` | — | `200`: `{ "status": "ok", "message": "...", "data": { "id": "..." } }` |
+| Bearer | `GET` | `/duty/status` | `?date=YYYY-MM-DD` (optional) | `200`: `{ "status": "ok", "data": DutyStatusDashboard }` |
+| Bearer | `POST` | `/duty/on` | `{ "note"?: "..." }` | `201`: `{ "status": "ok", "message": "...", "data": { shift, dashboard } }` |
+| Bearer | `POST` | `/duty/off` | `{ "note"?: "..." }` | `200`: `{ "status": "ok", "message": "...", "data": { shift, dashboard } }` |
+| Bearer | `POST` | `/duty/break/start` | `{ "breakType"?: "MANUAL"\|"AUTO", "reason"?: "..." }` | `201`: `{ "status": "ok", "message": "...", "data": { breakRecord, shift, dashboard } }` |
+| Bearer | `POST` | `/duty/break/end` | — | `200`: `{ "status": "ok", "message": "...", "data": { breakRecord, shift, dashboard } }` |
+| Bearer | `POST` | `/duty/break/log` | `{ "startTime", "endTime", "breakType"?, "reason"?, "shiftId"? }` | `201`: `{ "status": "ok", "message": "...", "data": { breakRecord, shift, dashboard } }` |
+| Bearer | `GET` | `/duty/history` | `?date=&from=&to=&limit=` | `200`: `{ "status": "ok", "data": { count, dailySummaries, shifts } }` |
 
 ### Error Shape
 
@@ -467,3 +488,6 @@ Paste this prompt along with `docs/frontend-integration-guide.md` (or GitHub URL
 >    - If `registered == true` -> `POST /auth/login` -> save tokens & account -> Home.
 >    - If `registered == false` -> `CreateAccountView` (dropdowns for `department` & `employmentType`, `YYYY-MM-DD` date pickers, optional `emergencyContact`, `employeeId`, `profileImage`) -> `POST /create-account` -> save tokens & account -> Home.
 > 5. Implement `AccountsListView` (with `department`, `employmentType`, and `search` filters), `AccountDetailView` / Profile (`GET /auth/me`, `GET /accounts/:id`), Edit (`PATCH /update-account/:id`), Delete (`DELETE /delete-account/:id`), and Logout (`POST /auth/logout`), displaying `details` field errors on `400` and conflict messages on `409`.
+> 6. Implement **Module 2: Duty Management** (`DutyDashboardView` + `DutyHistoryView` + `DutyService` + `DutyController`):
+>    - Load `GET /duty/status` on dashboard init; render Duty Status badge (`On Duty` / `On Break` / `Off Duty`), `Started at` formatted from `activeShift.startTime`, live ticking `HH:MM:SS` timer initialized from `todaySummary.totalWorkingSeconds` + `serverTime` (ticking when `dutyStatus == 'ON_DUTY'`, paused when `'ON_BREAK'` or `'OFF_DUTY'`), `Working Time` (`workingFormatted`), `Break Time` (`breakFormatted`), and `Attendance` (`attendanceStatus` + `dutyDate`).
+>    - Wire primary button (`POST /duty/on`, `POST /duty/off`), break buttons (`POST /duty/break/start`, `POST /duty/break/end`, `POST /duty/break/log`), and daily history (`GET /duty/history`).

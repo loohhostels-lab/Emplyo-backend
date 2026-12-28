@@ -2,6 +2,10 @@ import {
   DEPARTMENTS,
   EMPLOYMENT_TYPES,
 } from "../db/schemas/account.schema.ts";
+import {
+  BREAK_TYPES,
+  DUTY_SHIFT_STATUSES,
+} from "../db/schemas/duty.schema.ts";
 
 const accountProperties = {
   id: {
@@ -129,6 +133,11 @@ export const openApiSpec = {
         "Phone-number login, Bearer access/refresh tokens, and single-device session enforcement",
     },
     { name: "Accounts", description: "Employee account CRUD operations" },
+    {
+      name: "Duty Management",
+      description:
+        "Real-time Duty ON/OFF, working/break timer breakdown, break logging, and daily duty history",
+    },
   ],
   paths: {
     "/": {
@@ -755,6 +764,415 @@ export const openApiSpec = {
         },
       },
     },
+    "/api/v1/duty/status": {
+      get: {
+        tags: ["Duty Management"],
+        summary: "Get live duty status & today's working/break summary",
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "date",
+            in: "query",
+            required: false,
+            description: "Date in YYYY-MM-DD (defaults to today in Asia/Kolkata)",
+            schema: { type: "string", format: "date", example: "2026-12-28" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Duty status dashboard",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    status: { type: "string", example: "ok" },
+                    data: { $ref: "#/components/schemas/DutyStatusDashboard" },
+                  },
+                },
+              },
+            },
+          },
+          "401": unauthorizedResponse,
+        },
+      },
+    },
+    "/api/v1/duty/on": {
+      post: {
+        tags: ["Duty Management"],
+        summary: "Duty ON (start active shift)",
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: false,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  note: { type: "string", example: "Started shift from office" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Duty turned ON",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    status: { type: "string", example: "ok" },
+                    message: {
+                      type: "string",
+                      example: "Duty turned ON successfully",
+                    },
+                    data: {
+                      type: "object",
+                      properties: {
+                        shift: { $ref: "#/components/schemas/DutyShift" },
+                        dashboard: {
+                          $ref: "#/components/schemas/DutyStatusDashboard",
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "401": unauthorizedResponse,
+          "409": {
+            description: "Duty is already ON",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ErrorResponse" },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/v1/duty/off": {
+      post: {
+        tags: ["Duty Management"],
+        summary: "Duty OFF (end active shift & calculate net working hours)",
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: false,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  note: { type: "string", example: "Shift completed" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Duty turned OFF",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    status: { type: "string", example: "ok" },
+                    message: {
+                      type: "string",
+                      example: "Duty turned OFF successfully",
+                    },
+                    data: {
+                      type: "object",
+                      properties: {
+                        shift: { $ref: "#/components/schemas/DutyShift" },
+                        dashboard: {
+                          $ref: "#/components/schemas/DutyStatusDashboard",
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "400": {
+            description: "No active duty shift",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ErrorResponse" },
+              },
+            },
+          },
+          "401": unauthorizedResponse,
+        },
+      },
+    },
+    "/api/v1/duty/break/start": {
+      post: {
+        tags: ["Duty Management"],
+        summary: "Start break (manual or automated)",
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: false,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  breakType: {
+                    type: "string",
+                    enum: [...BREAK_TYPES],
+                    example: "MANUAL",
+                  },
+                  reason: { type: "string", example: "Lunch break" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Break started",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    status: { type: "string", example: "ok" },
+                    message: {
+                      type: "string",
+                      example: "Break started successfully",
+                    },
+                    data: {
+                      type: "object",
+                      properties: {
+                        breakRecord: { $ref: "#/components/schemas/DutyBreak" },
+                        shift: { $ref: "#/components/schemas/DutyShift" },
+                        dashboard: {
+                          $ref: "#/components/schemas/DutyStatusDashboard",
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "400": {
+            description: "Duty must be ON before starting a break",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ErrorResponse" },
+              },
+            },
+          },
+          "401": unauthorizedResponse,
+          "409": {
+            description: "Break already active",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ErrorResponse" },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/v1/duty/break/end": {
+      post: {
+        tags: ["Duty Management"],
+        summary: "End active break & resume duty",
+        security: [{ BearerAuth: [] }],
+        responses: {
+          "200": {
+            description: "Break ended",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    status: { type: "string", example: "ok" },
+                    message: {
+                      type: "string",
+                      example: "Break ended successfully",
+                    },
+                    data: {
+                      type: "object",
+                      properties: {
+                        breakRecord: { $ref: "#/components/schemas/DutyBreak" },
+                        shift: { $ref: "#/components/schemas/DutyShift" },
+                        dashboard: {
+                          $ref: "#/components/schemas/DutyStatusDashboard",
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "400": {
+            description: "No active break found",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ErrorResponse" },
+              },
+            },
+          },
+          "401": unauthorizedResponse,
+        },
+      },
+    },
+    "/api/v1/duty/break/log": {
+      post: {
+        tags: ["Duty Management"],
+        summary: "Log a completed break interval (manual or automated)",
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["startTime", "endTime"],
+                properties: {
+                  shiftId: { type: "string" },
+                  breakType: {
+                    type: "string",
+                    enum: [...BREAK_TYPES],
+                    example: "AUTO",
+                  },
+                  reason: { type: "string", example: "Idle pause detected" },
+                  startTime: {
+                    type: "string",
+                    format: "date-time",
+                    example: "2026-12-28T09:15:00.000Z",
+                  },
+                  endTime: {
+                    type: "string",
+                    format: "date-time",
+                    example: "2026-12-28T09:25:00.000Z",
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Break logged and totals recalculated",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    status: { type: "string", example: "ok" },
+                    message: {
+                      type: "string",
+                      example: "Break logged successfully",
+                    },
+                    data: {
+                      type: "object",
+                      properties: {
+                        breakRecord: { $ref: "#/components/schemas/DutyBreak" },
+                        shift: { $ref: "#/components/schemas/DutyShift" },
+                        dashboard: {
+                          $ref: "#/components/schemas/DutyStatusDashboard",
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "400": {
+            description: "Invalid break timestamps",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ErrorResponse" },
+              },
+            },
+          },
+          "401": unauthorizedResponse,
+          "409": {
+            description: "Overlapping break interval",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ErrorResponse" },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/v1/duty/history": {
+      get: {
+        tags: ["Duty Management"],
+        summary: "Get daily duty history & cumulative durations",
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "date",
+            in: "query",
+            required: false,
+            schema: { type: "string", format: "date" },
+          },
+          {
+            name: "from",
+            in: "query",
+            required: false,
+            schema: { type: "string", format: "date" },
+          },
+          {
+            name: "to",
+            in: "query",
+            required: false,
+            schema: { type: "string", format: "date" },
+          },
+          {
+            name: "limit",
+            in: "query",
+            required: false,
+            schema: { type: "integer", minimum: 1, maximum: 100, default: 30 },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Daily duty history",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    status: { type: "string", example: "ok" },
+                    data: {
+                      type: "object",
+                      properties: {
+                        count: { type: "integer", example: 2 },
+                        dailySummaries: {
+                          type: "array",
+                          items: { $ref: "#/components/schemas/DutyHistoryDay" },
+                        },
+                        shifts: {
+                          type: "array",
+                          items: { $ref: "#/components/schemas/DutyShift" },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "401": unauthorizedResponse,
+        },
+      },
+    },
   },
   components: {
     securitySchemes: {
@@ -792,6 +1210,105 @@ export const openApiSpec = {
       UpdateAccountRequest: {
         type: "object",
         properties: createAccountInputProperties,
+      },
+      DutyBreak: {
+        type: "object",
+        properties: {
+          id: { type: "string", format: "uuid" },
+          shiftId: { type: "string", format: "uuid" },
+          accountId: { type: "string", format: "uuid" },
+          breakType: { type: "string", enum: [...BREAK_TYPES] },
+          reason: { type: ["string", "null"] },
+          startTime: { type: "string", format: "date-time" },
+          endTime: { type: ["string", "null"], format: "date-time" },
+          durationSeconds: { type: "integer", example: 300 },
+        },
+      },
+      DutyShift: {
+        type: "object",
+        properties: {
+          id: { type: "string", format: "uuid" },
+          accountId: { type: "string", format: "uuid" },
+          dutyDate: { type: "string", format: "date", example: "2026-12-28" },
+          status: { type: "string", enum: [...DUTY_SHIFT_STATUSES] },
+          startTime: { type: "string", format: "date-time" },
+          endTime: { type: ["string", "null"], format: "date-time" },
+          totalBreakSeconds: { type: "integer", example: 0 },
+          totalWorkingSeconds: { type: "integer", example: 644 },
+          liveWorkingSeconds: { type: "integer", example: 644 },
+          liveBreakSeconds: { type: "integer", example: 0 },
+          workingFormatted: { type: "string", example: "00h 10m" },
+          breakFormatted: { type: "string", example: "00h 00m" },
+          startNote: { type: ["string", "null"] },
+          endNote: { type: ["string", "null"] },
+          activeBreak: {
+            oneOf: [{ $ref: "#/components/schemas/DutyBreak" }, { type: "null" }],
+          },
+          breaks: {
+            type: "array",
+            items: { $ref: "#/components/schemas/DutyBreak" },
+          },
+        },
+      },
+      DailyDutySummary: {
+        type: "object",
+        properties: {
+          dutyDate: { type: "string", format: "date", example: "2026-12-28" },
+          attendanceStatus: {
+            type: "string",
+            enum: ["Present", "Absent"],
+            example: "Present",
+          },
+          totalWorkingSeconds: { type: "integer", example: 644 },
+          totalBreakSeconds: { type: "integer", example: 0 },
+          workingFormatted: { type: "string", example: "00h 10m" },
+          breakFormatted: { type: "string", example: "00h 00m" },
+          timerFormatted: { type: "string", example: "00:10:44" },
+          shiftsCount: { type: "integer", example: 1 },
+          firstStartTime: { type: ["string", "null"], format: "date-time" },
+          lastEndTime: { type: ["string", "null"], format: "date-time" },
+        },
+      },
+      DutyStatusDashboard: {
+        type: "object",
+        properties: {
+          dutyStatus: {
+            type: "string",
+            enum: ["ON_DUTY", "ON_BREAK", "OFF_DUTY"],
+            example: "ON_DUTY",
+          },
+          isOnDuty: { type: "boolean", example: true },
+          isOnBreak: { type: "boolean", example: false },
+          attendanceStatus: {
+            type: "string",
+            enum: ["Present", "Absent"],
+            example: "Present",
+          },
+          dutyDate: { type: "string", format: "date", example: "2026-12-28" },
+          serverTime: { type: "string", format: "date-time" },
+          activeShift: {
+            oneOf: [{ $ref: "#/components/schemas/DutyShift" }, { type: "null" }],
+          },
+          todaySummary: { $ref: "#/components/schemas/DailyDutySummary" },
+          todayShifts: {
+            type: "array",
+            items: { $ref: "#/components/schemas/DutyShift" },
+          },
+        },
+      },
+      DutyHistoryDay: {
+        allOf: [
+          { $ref: "#/components/schemas/DailyDutySummary" },
+          {
+            type: "object",
+            properties: {
+              shifts: {
+                type: "array",
+                items: { $ref: "#/components/schemas/DutyShift" },
+              },
+            },
+          },
+        ],
       },
       ErrorResponse: {
         type: "object",
